@@ -1,6 +1,7 @@
 import { Validators } from '@angular/forms';
 
 import { DynamicFormConfig } from '../../../shared/form/form.types';
+import { validateDriverProfileForm, DRIVER_PROFILE_FORM_ERRORS } from './driver-profile-form.validators';
 
 export const EDIT_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
   columns: 2,
@@ -11,6 +12,8 @@ export const EDIT_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
   showCancel: true,
   cancelLabel: 'Cancelar',
   disableSubmitWhenInvalid: true,
+  formValidators: [validateDriverProfileForm],
+  formErrorMessages: DRIVER_PROFILE_FORM_ERRORS,
 
   groups: [
     {
@@ -36,7 +39,7 @@ export const EDIT_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
     {
       key: 'emergency-contact',
       title: 'Información de contacto',
-      description: 'Persona de contacto en caso de emergencia.',
+      description: 'Completa los tres campos para actualizar el contacto. Dejarlos vacíos conserva el existente.',
       columns: 2,
     },
   ],
@@ -66,7 +69,8 @@ export const EDIT_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       label: 'Foto de la licencia',
       type: 'image',
       group: 'license',
-      hint: 'Sube una foto clara de la licencia del conductor.',
+      disabled: true,
+      hint: 'Carga de fotografías temporalmente deshabilitada. Se conserva la imagen registrada.',
       accept: 'image/png,image/jpeg,image/webp',
     },
 
@@ -97,6 +101,7 @@ export const EDIT_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       key: 'backgroundCheckDate',
       label: 'Fecha del background check',
       type: 'date',
+      hint: 'En edición, dejar vacío conserva la fecha registrada.',
       group: 'verification',
     },
     {
@@ -104,7 +109,7 @@ export const EDIT_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       label: 'Conductor aprobado',
       type: 'checkbox',
       group: 'verification',
-      hint: 'Marca esta opción si el conductor ya está aprobado internamente.',
+      hint: 'Para operar se requiere estado Activo y aprobación. Puedes aprobar y mantener pendiente de documentos.',
     },
 
     {
@@ -142,6 +147,8 @@ export const EDIT_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       key: 'paidPriorityUntil',
       label: 'Prioridad pagada hasta',
       type: 'date',
+      clearable: true,
+      hint: 'Vence a las 00:00 UTC. Usa Limpiar fecha para retirar la prioridad inmediatamente.',
       group: 'status',
     },
 

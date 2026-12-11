@@ -1,202 +1,67 @@
-import { DynamicFormValue } from '../../../shared/form/dynamic-form-builder';
-
-import {
-  BackgroundCheckStatus,
+import type { DynamicFormValue } from '../../../shared/form/dynamic-form-builder';
+import type {
   CreateDriverProfilePayload,
   CreateVehicleOnboardingPayload,
-  DriverStatus,
-  EmergencyContactPayload,
+  OnboardingUser,
   VehicleStatus,
 } from '../data-access/drivers.models';
-
+import type { CreateAdminUserPayload, UpdateAdminUserPayload } from '../../users/data-access/users.models';
 import {
-  CreateAdminUserPayload,
-  UpdateAdminUserPayload,
-} from '../../users/data-access/users.models';
+  asBoolean,
+  asString,
+  calendarTimestamp,
+  emergencyContact,
+  normalizeCubanPhone,
+  oneOf,
+  phoneControlValue,
+  profileStatus,
+} from './driver-profile-form.utils';
 
-function asString(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
+const VEHICLE_STATUSES: readonly VehicleStatus[] = ['pending_review', 'approved', 'in_service', 'rejected', 'maintenance', 'unavailable'];
 
-  const trimmed = value.trim();
-
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
+/** Accept finite numbers or numeric strings emitted by existing form controls. */
 function asNumber(value: unknown): number | undefined {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : undefined;
-  }
-
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-
-  return undefined;
+  const number = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(number) ? number : undefined;
 }
 
-function asBoolean(value: unknown): boolean | undefined {
-  if (typeof value === 'boolean') {
-    return value;
-  }
-
-  if (value === 'true') {
-    return true;
-  }
-
-  if (value === 'false') {
-    return false;
-  }
-
-  return undefined;
-}
-
-function asIsoDateString(value: unknown): string | undefined {
-  if (!value) {
-    return undefined;
-  }
-
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
-  }
-
-  const raw = asString(value);
-
-  if (!raw) {
-    return undefined;
-  }
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    return new Date(`${raw}T00:00:00.000Z`).toISOString();
-  }
-
-  const parsed = new Date(raw);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return undefined;
-  }
-
-  return parsed.toISOString();
-}
-
-function asUrlString(value: unknown): string | undefined {
-  const raw = asString(value);
-
-  if (!raw) {
-    return undefined;
-  }
-
-  if (
-    raw.startsWith('data:') ||
-    raw.startsWith('blob:') ||
-    raw.startsWith('file:')
-  ) {
-    return undefined;
-  }
-
-  if (raw.startsWith('http://') || raw.startsWith('https://')) {
-    return raw;
-  }
-
-  return undefined;
-}
-
-function normalizeCubanPhone(value: unknown): string | undefined {
-  const raw = asString(value);
-
-  if (!raw) {
-    return undefined;
-  }
-
-  if (raw.startsWith('+')) {
-    return raw;
-  }
-
-  const digits = raw.replace(/\D/g, '');
-
-  return digits ? `+53${digits}` : undefined;
-}
-
-function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
-  return Object.fromEntries(
-    Object.entries(payload).filter(([, value]) => value !== undefined),
-  ) as T;
-}
-
-export function mapDriverUserFormToCreatePayload(
-  value: DynamicFormValue,
-): CreateAdminUserPayload {
+/** Create the existing driver account contract. Passwords are never logged or stored in drafts. */
+export function mapDriverUserFormToCreatePayload(value: DynamicFormValue): CreateAdminUserPayload {
   return {
-    user: cleanPayload({
+    user: {
       name: asString(value['name']) ?? '',
       phoneNumber: normalizeCubanPhone(value['phoneNumber']),
       userType: 'driver',
       status: 'active',
-      profilePictureUrl: asUrlString(value['profilePictureUrl']),
       preferredLanguage: asString(value['preferredLanguage']),
-    }) as CreateAdminUserPayload['user'],
-
+    },
     credentials: {
       authenticationMethod: 'local',
-      password: asString(value['password']) ?? '',
+      password: typeof value['password'] === 'string' ? value['password'] : '',
     },
   };
 }
 
-export function mapDriverUserFormToUpdatePayload(
-  value: DynamicFormValue,
-): UpdateAdminUserPayload {
-  return cleanPayload({
+/** Edit account identity only; never reactivate an existing account or silently change its password. */
+export function mapDriverUserFormToUpdatePayload(value: DynamicFormValue): UpdateAdminUserPayload {
+  return {
     name: asString(value['name']),
     phoneNumber: normalizeCubanPhone(value['phoneNumber']),
-    userType: 'driver',
-    status: 'active',
-    profilePictureUrl: asUrlString(value['profilePictureUrl']),
-    preferredLanguage: asString(value['preferredLanguage']),
-  }) as UpdateAdminUserPayload;
-}
-
-function mapEmergencyContact(
-  value: DynamicFormValue,
-): EmergencyContactPayload | undefined {
-  const nested = value['emergencyContactInfo'] as
-    | Partial<EmergencyContactPayload>
-    | undefined;
-
-  const name =
-    asString(value['emergencyContactName']) ??
-    asString(nested?.name);
-
-  const phoneNumber =
-    normalizeCubanPhone(value['emergencyContactPhoneNumber']) ??
-    normalizeCubanPhone(nested?.phoneNumber);
-
-  const relationship =
-    asString(value['emergencyContactRelationship']) ??
-    asString(nested?.relationship);
-
-  if (!name && !phoneNumber && !relationship) {
-    return undefined;
-  }
-
-  if (!name || !phoneNumber || !relationship) {
-    return undefined;
-  }
-
-  return {
-    name,
-    phoneNumber,
-    relationship,
   };
 }
 
-export function mapVehicleStepToPayload(
-  value: DynamicFormValue,
-): CreateVehicleOnboardingPayload {
-  return cleanPayload({
+/** Store only the server-confirmed account fields needed by the wizard. */
+export function accountDraft(user: OnboardingUser): DynamicFormValue {
+  return {
+    name: user.name,
+    phoneNumber: phoneControlValue(user.phoneNumber),
+    profilePicture: user.profilePictureUrl ?? null,
+  };
+}
+
+/** Map the existing nested vehicle contract, retaining all supported optional fields. */
+export function mapVehicleStepToPayload(value: DynamicFormValue): CreateVehicleOnboardingPayload {
+  return {
     vehicleTypeId: asString(value['vehicleTypeId']) ?? '',
     make: asString(value['make']) ?? '',
     model: asString(value['model']) ?? '',
@@ -205,66 +70,27 @@ export function mapVehicleStepToPayload(
     color: asString(value['color']),
     capacity: asNumber(value['capacity']),
     isActive: asBoolean(value['isActive']) ?? true,
-    status:
-      (asString(value['status']) as VehicleStatus | undefined) ??
-      'pending_review',
-    inspectionDate: asIsoDateString(value['inspectionDate']),
-    lastMaintenanceDate: asIsoDateString(value['lastMaintenanceDate']),
+    status: oneOf(value['status'], VEHICLE_STATUSES) ?? 'pending_review',
+    inspectionDate: calendarTimestamp(value['inspectionDate']),
+    lastMaintenanceDate: calendarTimestamp(value['lastMaintenanceDate']),
     mileage: asNumber(value['mileage']),
-  }) as CreateVehicleOnboardingPayload;
+  };
 }
 
+/** Build the existing onboarding request. Uploads are disabled until durable storage is available. */
 export function mapDriverProfileStepToPayload(
   userId: string,
   profileValue: DynamicFormValue,
   vehicleValue: DynamicFormValue,
 ): CreateDriverProfilePayload {
-  const driverLicenseExpirationDate = asIsoDateString(
-    profileValue['driverLicenseExpirationDate'],
-  );
-
-  console.groupCollapsed('[Driver Onboarding Mapper] date debug');
-  console.log('profileValue:', profileValue);
-  console.log(
-    'raw driverLicenseExpirationDate:',
-    profileValue['driverLicenseExpirationDate'],
-  );
-  console.log(
-    'mapped driverLicenseExpirationDate:',
-    driverLicenseExpirationDate,
-  );
-  console.groupEnd();
-
-  return cleanPayload({
+  return {
     userId,
-
-    driverLicenseNumber:
-      asString(profileValue['driverLicenseNumber']) ?? '',
-
-    driverLicenseExpirationDate:
-      driverLicenseExpirationDate ?? '',
-
-    driverLicensePictureUrl:
-      asUrlString(profileValue['driverLicensePictureUrl']),
-
-    backgroundCheckStatus:
-      asString(profileValue['backgroundCheckStatus']) as
-        | BackgroundCheckStatus
-        | undefined,
-
-    backgroundCheckDate:
-      asIsoDateString(profileValue['backgroundCheckDate']),
-
-    isApproved: asBoolean(profileValue['isApproved']),
-
-    emergencyContactInfo: mapEmergencyContact(profileValue),
-
-    driverStatus:
-      asString(profileValue['driverStatus']) as DriverStatus | undefined,
-
-    paidPriorityUntil:
-      asIsoDateString(profileValue['paidPriorityUntil']),
-
+    driverLicenseNumber: asString(profileValue['driverLicenseNumber']) ?? '',
+    driverLicenseExpirationDate: calendarTimestamp(profileValue['driverLicenseExpirationDate']) ?? '',
+    ...profileStatus(profileValue),
+    backgroundCheckDate: calendarTimestamp(profileValue['backgroundCheckDate']),
+    emergencyContactInfo: emergencyContact(profileValue),
+    paidPriorityUntil: calendarTimestamp(profileValue['paidPriorityUntil']),
     initialVehicle: mapVehicleStepToPayload(vehicleValue),
-  }) as CreateDriverProfilePayload;
+  };
 }

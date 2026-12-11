@@ -131,16 +131,18 @@ export class DriverEditPage {
     });
   });
 
+  /** Compare against the loaded profile so unchanged timestamps are not overwritten. */
   submit(value: DynamicFormValue): void {
     const id = this.driverId();
+    const previous = this.store.selected();
 
-    if (!id) {
+    if (!id || !previous || previous.id !== id) {
       return;
     }
 
     this.store.updateDriver({
       id,
-      payload: mapEditDriverProfileFormToPayload(value),
+      payload: mapEditDriverProfileFormToPayload(value, previous),
     });
   }
 
