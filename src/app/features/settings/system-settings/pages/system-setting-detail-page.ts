@@ -6,6 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { SystemSettingsStore } from '../data-access/system-settings.store';
 import {
   formatSystemSettingValue,
+  SystemSettingGroup,
+  SystemSettingValueType,
   getSystemSettingGroupLabel,
   getSystemSettingValueTypeLabel,
 } from '../data-access/system-settings.models';
@@ -25,6 +27,9 @@ import { EntityPageCardAction } from '../../../../shared/components/entity-page-
       [actions]="cardActions()"
       (actionClick)="onCardAction($event)"
     >
+      @if (store.activeError(); as activeError) {
+        <div class="system-setting-detail-page__error" role="alert">{{ activeError }}</div>
+      }
       @if (store.detailLoading()) {
         <app-page-loader
           title="Cargando configuración..."
@@ -69,7 +74,9 @@ import { EntityPageCardAction } from '../../../../shared/components/entity-page-
           <section class="system-setting-detail-page__section">
             <h3>Valor</h3>
 
-            @if (isJsonValue(setting.value)) {
+            @if (setting.isSecret) {
+              <p>Valor oculto. Puedes reemplazarlo desde Editar.</p>
+            } @else if (isJsonValue(setting.value)) {
               <pre>{{ stringify(setting.value) }}</pre>
             } @else {
               <p>{{ valueLabel(setting) }}</p>
@@ -258,6 +265,7 @@ export class SystemSettingDetailPage {
           placement: 'header',
           variant: 'outlined',
           tone: 'neutral',
+          disabled: this.store.activeSavingKey() !== null,
         },
         {
           key: 'edit',
@@ -283,6 +291,7 @@ export class SystemSettingDetailPage {
     this.store.loadSettingDetail(key);
   });
 
+  /** Dispatch detail actions using the current setting and mutation state. */
   onCardAction(actionKey: string): void {
     if (actionKey === 'back') {
       this.goBack();
@@ -297,7 +306,7 @@ export class SystemSettingDetailPage {
     if (actionKey === 'toggle-active') {
       const setting = this.store.selectedSetting();
 
-      if (!setting) {
+      if (!setting || this.store.activeSavingKey() !== null) {
         return;
       }
 
@@ -320,12 +329,12 @@ export class SystemSettingDetailPage {
     });
   }
 
-  groupLabel(group: string): string {
-    return getSystemSettingGroupLabel(group as any);
+  groupLabel(group: SystemSettingGroup): string {
+    return getSystemSettingGroupLabel(group);
   }
 
-  valueTypeLabel(valueType: string): string {
-    return getSystemSettingValueTypeLabel(valueType as any);
+  valueTypeLabel(valueType: SystemSettingValueType): string {
+    return getSystemSettingValueTypeLabel(valueType);
   }
 
   valueLabel(setting: Parameters<typeof formatSystemSettingValue>[0]): string {

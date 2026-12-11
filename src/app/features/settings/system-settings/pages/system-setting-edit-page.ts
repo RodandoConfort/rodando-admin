@@ -8,7 +8,7 @@ import { EntityPageCardAction } from '../../../../shared/components/entity-page-
 import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 
 import { SystemSettingsStore } from '../data-access/system-settings.store';
-import { EDIT_SYSTEM_SETTING_FORM_CONFIG } from '../config/system-settings-form.config';
+import { buildEditSystemSettingFormConfig } from '../config/system-settings-form.config';
 import {
   mapSystemSettingFormToUpdatePayload,
   mapSystemSettingToFormValue,
@@ -36,10 +36,12 @@ import { PageLoader } from '../../../../shared/feedback/page-loader/page-loader'
         <div class="system-setting-edit-page__error" role="alert">
           {{ detailError }}
         </div>
-      } @else if (initialValue(); as initialFormValue) {
+      } @else if (formConfig(); as config) {
         <app-dynamic-form
-          [config]="formConfig"
-          [initialValue]="initialFormValue"
+          [config]="config"
+          [initialValue]="initialValue()"
+          [requireChanges]="true"
+          debugScope="system-settings:edit"
           [saving]="store.updateSaving()"
           [error]="store.updateError()"
           (submitted)="submit($event)"
@@ -73,7 +75,10 @@ export class SystemSettingEditPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  readonly formConfig = EDIT_SYSTEM_SETTING_FORM_CONFIG;
+  readonly formConfig = computed(() => {
+    const setting = this.store.selectedSetting();
+    return setting && setting.key === this.settingKey() ? buildEditSystemSettingFormConfig(setting) : null;
+  });
 
   private readonly paramMap = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
@@ -84,7 +89,7 @@ export class SystemSettingEditPage {
   readonly initialValue = computed(() => {
     const setting = this.store.selectedSetting();
 
-    return setting ? mapSystemSettingToFormValue(setting) : null;
+    return setting && setting.key === this.settingKey() ? mapSystemSettingToFormValue(setting) : null;
   });
 
   readonly cardActions = computed<readonly EntityPageCardAction[]>(() => [
@@ -126,17 +131,17 @@ export class SystemSettingEditPage {
     });
   });
 
+  /** Validate and save only the selected route's configuration. */
   submit(value: DynamicFormValue): void {
     const key = this.settingKey();
 
-    if (!key) {
-      return;
-    }
+    const previous = this.store.selectedSetting();
+    if (!key || !previous || previous.key !== key || this.store.updateSaving()) return;
 
     try {
       this.store.updateSetting({
         key,
-        payload: mapSystemSettingFormToUpdatePayload(value),
+        payload: mapSystemSettingFormToUpdatePayload(value, previous),
       });
     } catch (error) {
       this.store.setLocalUpdateError(
@@ -152,6 +157,7 @@ export class SystemSettingEditPage {
   }
 
   goBack(): void {
+    if (this.store.updateSaving()) return;
     this.router.navigate(['..'], {
       relativeTo: this.route,
     });

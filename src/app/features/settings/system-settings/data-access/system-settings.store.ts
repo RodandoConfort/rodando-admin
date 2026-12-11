@@ -12,6 +12,7 @@ import {
   SystemSettingsQuery,
   UpdateSystemSettingPayload,
 } from './system-settings.models';
+import { developmentLog } from '../../../../core/diagnostics/development-log';
 import { PaginationMeta } from '../../../../core/api/pagination.model';
 
 interface UpdateSettingCommand {
@@ -35,6 +36,7 @@ const EMPTY_PAGINATION_META: PaginationMeta = {
   prevPage: null,
 };
 
+/** Feature-local signal state; latest reads win and writes are single-flight. */
 @Injectable()
 export class SystemSettingsStore {
   private readonly http = inject(SystemSettingsHttp);
@@ -56,28 +58,30 @@ export class SystemSettingsStore {
   readonly listLoading = this.listLoadingSignal.asReadonly();
   readonly listError = this.listErrorSignal.asReadonly();
 
+/** Cancel stale reads before setting the loading flag. */
   readonly loadSettings = rxMethod<SystemSettingsQuery>(
     pipe(
-      tap(() => {
+      switchMap((query) => {
         this.listLoadingSignal.set(true);
         this.listErrorSignal.set(null);
-      }),
-      switchMap((query) =>
-        this.http.getSettings(query).pipe(
+        developmentLog('system-settings', 'loadSettings.request');
+        return this.http.getSettings(query).pipe(
           tapResponse({
             next: (response) => {
+              developmentLog('system-settings', 'loadSettings.success');
               this.settingsSignal.set(response.items);
               this.paginationSignal.set(response.meta);
             },
             error: (error: unknown) => {
+              this.traceFailure('loadSettings.failed', error);
               this.listErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.listLoadingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -132,6 +136,7 @@ export class SystemSettingsStore {
     this.loadSettings(query);
   }
 
+  /** Translate table pagination to the server's one-based convention. */
   setPage(page: number, limit: number): void {
     const query = this.patchQuery({
       page,
@@ -149,28 +154,30 @@ export class SystemSettingsStore {
   readonly detailLoading = this.detailLoadingSignal.asReadonly();
   readonly detailError = this.detailErrorSignal.asReadonly();
 
+/** Cancel stale reads before setting the loading flag. */
   readonly loadSettingDetail = rxMethod<string>(
     pipe(
-      tap(() => {
+      switchMap((key) => {
         this.detailLoadingSignal.set(true);
         this.detailErrorSignal.set(null);
         this.selectedSettingSignal.set(null);
-      }),
-      switchMap((key) =>
-        this.http.getSettingByKey(key).pipe(
+        developmentLog('system-settings', 'loadSettingDetail.request');
+        return this.http.getSettingByKey(key).pipe(
           tapResponse({
             next: (setting) => {
+              developmentLog('system-settings', 'loadSettingDetail.success');
               this.selectedSettingSignal.set(setting);
             },
             error: (error: unknown) => {
+              this.traceFailure('loadSettingDetail.failed', error);
               this.detailErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.detailLoadingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -187,29 +194,31 @@ export class SystemSettingsStore {
   readonly createError = this.createErrorSignal.asReadonly();
   readonly createdSetting = this.createdSettingSignal.asReadonly();
 
+/** Accept one mutation at a time; ignored clicks do not change busy state. */
   readonly createSetting = rxMethod<CreateSystemSettingPayload>(
     pipe(
-      tap(() => {
+      exhaustMap((payload) => {
         this.createSavingSignal.set(true);
         this.createErrorSignal.set(null);
         this.createdSettingSignal.set(null);
-      }),
-      exhaustMap((payload) =>
-        this.http.createSetting(payload).pipe(
+        developmentLog('system-settings', 'createSetting.request');
+        return this.http.createSetting(payload).pipe(
           tapResponse({
             next: (setting) => {
+              developmentLog('system-settings', 'createSetting.success');
               this.createdSettingSignal.set(setting);
               this.reloadSettings();
             },
             error: (error: unknown) => {
+              this.traceFailure('createSetting.failed', error);
               this.createErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.createSavingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -226,30 +235,32 @@ export class SystemSettingsStore {
   readonly updateError = this.updateErrorSignal.asReadonly();
   readonly updatedSetting = this.updatedSettingSignal.asReadonly();
 
+/** Accept one mutation at a time; ignored clicks do not change busy state. */
   readonly updateSetting = rxMethod<UpdateSettingCommand>(
     pipe(
-      tap(() => {
+      exhaustMap(({ key, payload }) => {
         this.updateSavingSignal.set(true);
         this.updateErrorSignal.set(null);
         this.updatedSettingSignal.set(null);
-      }),
-      exhaustMap(({ key, payload }) =>
-        this.http.updateSetting(key, payload).pipe(
+        developmentLog('system-settings', 'updateSetting.request');
+        return this.http.updateSetting(key, payload).pipe(
           tapResponse({
             next: (setting) => {
+              developmentLog('system-settings', 'updateSetting.success');
               this.updatedSettingSignal.set(setting);
               this.selectedSettingSignal.set(setting);
               this.reloadSettings();
             },
             error: (error: unknown) => {
+              this.traceFailure('updateSetting.failed', error);
               this.updateErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.updateSavingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -264,16 +275,17 @@ export class SystemSettingsStore {
   readonly activeSavingKey = this.activeSavingKeySignal.asReadonly();
   readonly activeError = this.activeErrorSignal.asReadonly();
 
+/** Accept one mutation at a time; ignored clicks do not change busy state. */
   readonly setSettingActive = rxMethod<SetSettingActiveCommand>(
     pipe(
-      tap(({ key }) => {
+      exhaustMap(({ key, active }) => {
         this.activeSavingKeySignal.set(key);
         this.activeErrorSignal.set(null);
-      }),
-      exhaustMap(({ key, active }) =>
-        this.http.setSettingActive(key, active).pipe(
+        developmentLog('system-settings', 'setSettingActive.request');
+        return this.http.setSettingActive(key, active).pipe(
           tapResponse({
             next: (setting) => {
+              developmentLog('system-settings', 'setSettingActive.success');
               this.settingsSignal.update((items) =>
                 items.map((item) => (item.key === setting.key ? setting : item)),
               );
@@ -283,16 +295,19 @@ export class SystemSettingsStore {
               if (selected?.key === setting.key) {
                 this.selectedSettingSignal.set(setting);
               }
+              // Requery rather than leave an inactive row in an active-only list.
+              this.reloadSettings();
             },
             error: (error: unknown) => {
+              this.traceFailure('setSettingActive.failed', error);
               this.activeErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.activeSavingKeySignal.set(null);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -307,16 +322,22 @@ export class SystemSettingsStore {
     return query;
   }
 
+  /** Log only HTTP status; configuration values and backend payloads are never logged. */
+  private traceFailure(event: string, error: unknown): void {
+    developmentLog('system-settings', event, { status: error instanceof HttpErrorResponse ? error.status : null }, true);
+  }
+
   private getErrorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      const backendMessage = error.error?.message;
+      const body: unknown = error.error;
+      const backendMessage = typeof body === 'object' && body !== null && 'message' in body ? body.message : undefined;
 
       if (typeof backendMessage === 'string') {
         return backendMessage;
       }
 
       if (Array.isArray(backendMessage)) {
-        return backendMessage.join(' ');
+        return backendMessage.filter((message): message is string => typeof message === 'string').join(' ');
       }
 
       return error.message || 'Ha ocurrido un error de red.';

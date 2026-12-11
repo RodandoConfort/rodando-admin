@@ -140,19 +140,21 @@ export class SystemSettingsListPage {
     }
   }
 
+  /** Apply only recognized filter values, keeping explicit false. */
   handleFilterChange(event: TableFilterChangeEvent): void {
     if (event.key === 'group') {
-      this.store.setGroupFilter(event.value as SystemSettingGroup | null);
+      const group = Object.values(SystemSettingGroup).find((item) => item === event.value);
+      if (group || event.value === null) this.store.setGroupFilter(group ?? null);
       return;
     }
 
     if (event.key === 'active') {
-      this.store.setActiveFilter(event.value as boolean | null);
+      if (typeof event.value === 'boolean' || event.value === null) this.store.setActiveFilter(event.value);
       return;
     }
 
     if (event.key === 'isPublic') {
-      this.store.setPublicFilter(event.value as boolean | null);
+      if (typeof event.value === 'boolean' || event.value === null) this.store.setPublicFilter(event.value);
     }
   }
 

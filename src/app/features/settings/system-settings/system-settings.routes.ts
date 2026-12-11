@@ -2,6 +2,7 @@ import { AppRoutes } from '../../../core/router/app-route-data.model';
 
 import { SYSTEM_SETTINGS_PROVIDERS } from './system-settings.providers';
 
+/** Lazy-loaded settings CRUD routes; keys remain immutable. */
 export const SYSTEM_SETTINGS_ROUTES: AppRoutes = [
   {
     path: '',

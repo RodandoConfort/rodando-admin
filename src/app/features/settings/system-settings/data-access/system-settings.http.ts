@@ -12,6 +12,7 @@ import { QueryParams } from '../../../../core/api/query-builder.util';
 
 const SYSTEM_SETTINGS_URL = '/system-settings';
 
+/** Typed HTTP boundary; preserve API envelopes, encoded keys and explicit false filters. */
 @Injectable()
 export class SystemSettingsHttp {
   private readonly api = inject(ApiClient);
@@ -53,6 +54,7 @@ export class SystemSettingsHttp {
       .pipe(map((result) => result.data));
   }
 
+  /** Translate UI search to q and include false boolean filters. */
   private buildQueryParams(
     query: SystemSettingsQuery,
   ): QueryParams | undefined {
