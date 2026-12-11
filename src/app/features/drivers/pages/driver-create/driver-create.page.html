@@ -9,7 +9,7 @@
     <mat-stepper
       class="driver-create-page__stepper"
       [linear]="true"
-      [selectedIndex]="store.currentStepIndex()"
+      [appDriverStepIndex]="store.currentStepIndex()"
       (selectedIndexChange)="onStepChange($event)"
     >
       <mat-step [completed]="!!store.createdUser()">
@@ -34,6 +34,7 @@
 
           @if (recoveryMode() && !store.createdUser()) {
             <app-dynamic-form
+              debugScope="driver-onboarding:recovery"
               [config]="recoveryFormConfig"
               [saving]="store.recoveringUser()"
               [error]="store.recoveryError()"
@@ -53,19 +54,49 @@
                 </div>
               </article>
             }
-          } @else {
-            @if (store.createdUser()) {
+          } @else if (store.createdUser(); as account) {
+            @if (editingUser()) {
               <div class="driver-create-page__step-copy">
-                <p>La cuenta ya existe. Puedes corregir nombre o teléfono; la contraseña no se modifica en este asistente.</p>
+                <p>Edita únicamente nombre y teléfono. La contraseña no se modifica en este asistente.</p>
               </div>
-              <button mat-stroked-button type="button" [disabled]="store.onboardingBusy()" (click)="goToStep(1)">
-                Continuar sin modificar usuario
+              <app-dynamic-form
+                debugScope="driver-onboarding:account-edit"
+                [requireChanges]="true"
+                [config]="userFormConfig()"
+                [initialValue]="store.userDraft()"
+                [saving]="store.onboardingBusy()"
+                [error]="store.onboardingError()"
+                (submitted)="submitUserStep($event)"
+              />
+              <button mat-stroked-button type="button" [disabled]="store.onboardingBusy()" (click)="cancelUserEdit()">
+                Cancelar edición
               </button>
+            } @else {
+              <article class="driver-create-page__summary-card">
+                <header class="driver-create-page__summary-header">
+                  <h4><mat-icon>check_circle</mat-icon> Usuario guardado</h4>
+                  <p>La cuenta ya está registrada. Continúa con el perfil del conductor sin volver a guardarla.</p>
+                </header>
+                <div class="driver-create-page__summary-grid">
+                  <div class="driver-create-page__summary-item"><span>Nombre</span><strong>{{ account.name }}</strong></div>
+                  <div class="driver-create-page__summary-item"><span>Teléfono</span><strong>{{ account.phoneNumber }}</strong></div>
+                </div>
+              </article>
+              <div class="driver-create-page__confirmation-actions">
+                <button mat-stroked-button type="button" [disabled]="store.onboardingBusy()" (click)="beginUserEdit()">
+                  <mat-icon>edit</mat-icon> Editar usuario
+                </button>
+                <button mat-flat-button type="button" [disabled]="store.onboardingBusy()" (click)="goToStep(1)">
+                  Continuar al perfil <mat-icon>arrow_forward</mat-icon>
+                </button>
+              </div>
             }
+          } @else {
             <app-dynamic-form
+              debugScope="driver-onboarding:account-create"
               [config]="userFormConfig()"
               [initialValue]="store.userDraft()"
-              [saving]="store.savingUser()"
+              [saving]="store.onboardingBusy()"
               [error]="store.onboardingError()"
               (submitted)="submitUserStep($event)"
             />
@@ -86,6 +117,7 @@
           </div>
 
           <app-dynamic-form
+            debugScope="driver-onboarding:profile"
             [config]="driverProfileFormConfig"
             [initialValue]="store.driverProfileDraft()"
             [saving]="store.onboardingBusy()"
@@ -120,6 +152,7 @@
           </div>
 
           <app-dynamic-form
+            debugScope="driver-onboarding:vehicle"
             [config]="vehicleFormConfig()"
             [initialValue]="store.vehicleDraft()"
             [saving]="store.onboardingBusy() || store.catalogsLoading()"
