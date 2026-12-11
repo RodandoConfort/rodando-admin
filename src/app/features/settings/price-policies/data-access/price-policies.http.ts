@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { map } from 'rxjs';
+import { EMPTY, expand, forkJoin, map, reduce } from 'rxjs';
+import type { Observable } from 'rxjs';
 
 import { ApiClient } from '../../../../core/api/api-client.service';
 import { QueryParams } from '../../../../core/api/query-builder.util';
@@ -9,6 +10,7 @@ import {
   PricePoliciesQuery,
   PricePolicy,
   UpdatePricePolicyPayload,
+  PricePreviewRequest, PriceScenarioRequest, PricePreviewResult, PreviewCatalogs, GeographyCatalogs, CatalogOption,
 } from './price-policies.models';
 
 const PRICE_POLICIES_URL = '/price-policies';
@@ -50,6 +52,30 @@ export class PricePoliciesHttp {
         { active },
       )
       .pipe(map((result) => result.data));
+  }
+
+  /** Run the same engine as passenger estimates, or a read-only hypothetical scenario. */
+  preview(payload: PricePreviewRequest | PriceScenarioRequest, scenario = false) {
+    return this.api.postData<PricePreviewResult, PricePreviewRequest | PriceScenarioRequest>(
+      PRICE_POLICIES_URL + (scenario ? '/preview/scenario' : '/preview'), payload);
+  }
+
+  /** Load complete catalogs independently of list pagination and filters. */
+  getPreviewCatalogs(): Observable<PreviewCatalogs> {
+    return forkJoin({ categories: this.allPages<CatalogOption>('/vehicle-categories', { isActive: true }), classes: this.allPages<CatalogOption>('/vehicle-service-classes', { isActive: true }), policies: this.allPages<PricePolicy>(PRICE_POLICIES_URL, { active: true }) });
+  }
+
+  /** Include inactive geographical targets so an existing policy can still be edited. */
+  getGeographyCatalogs(): Observable<GeographyCatalogs> {
+    return forkJoin({ cities: this.allPages<CatalogOption>('/cities', {}), zones: this.allPages<CatalogOption>('/zones', {}) });
+  }
+
+  private allPages<T>(path: string, filters: QueryParams): Observable<T[]> {
+    const load = (page: number) => this.api.getPaginated<T>(path, { params: { ...filters, page, limit: 100 } });
+    return load(1).pipe(
+      expand(response => response.meta.hasNext && response.meta.nextPage !== null && response.meta.nextPage > response.meta.page ? load(response.meta.nextPage) : EMPTY),
+      reduce((items, response) => items.concat(response.items), [] as T[]),
+    );
   }
 
   private buildQueryParams(query: PricePoliciesQuery): QueryParams | undefined {

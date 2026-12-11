@@ -1,9 +1,12 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
   inject,
+  signal,
+  DestroyRef,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -13,7 +16,9 @@ import { DynamicForm } from '../../../../shared/form/dynamic-form/dynamic-form';
 import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 
 import { PricePoliciesSegments } from '../components/price-policies-segments/price-policies-segments';
-import { CREATE_PRICE_POLICY_FORM_CONFIG } from '../config/price-policies-form.config';
+import { buildPricePolicyFormConfig } from '../config/price-policies-form.config';
+import { PricePoliciesHttp } from '../data-access/price-policies.http';
+import type { GeographyCatalogs } from '../data-access/price-policies.models';
 import { PricePoliciesStore } from '../data-access/price-policies.store';
 import { mapPricePolicyFormToCreatePayload } from '../config/price-policies-form.mapper';
 
@@ -35,13 +40,18 @@ import { mapPricePolicyFormToCreatePayload } from '../config/price-policies-form
     >
       <app-price-policies-segments />
 
+      @if (catalogError(); as error) {
+        <p role="alert">{{ error }}</p><button type="button" (click)="loadCatalogs()">Reintentar</button>
+      } @else if (formConfig(); as config) {
       <app-dynamic-form
-        [config]="formConfig"
+        [config]="config"
+        debugScope="price-policies:create"
         [saving]="store.createSaving()"
         [error]="store.createError()"
         (submitted)="submit($event)"
         (cancelled)="goBack()"
       />
+      } @else { <p>Cargando catálogos...</p> }
     </app-entity-page-card>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,7 +62,25 @@ export class PricePolicyCreatePage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  readonly formConfig = CREATE_PRICE_POLICY_FORM_CONFIG;
+  private readonly http = inject(PricePoliciesHttp);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly catalogs = signal<GeographyCatalogs | null>(null);
+  readonly catalogError = signal<string | null>(null);
+  readonly formConfig = computed(() => {
+    const catalogs = this.catalogs();
+    return catalogs ? buildPricePolicyFormConfig(catalogs, false) : null;
+  });
+
+  constructor() { this.loadCatalogs(); }
+
+  /** Retry catalog loading without resetting a valid form. */
+  loadCatalogs(): void {
+    this.catalogError.set(null);
+    this.http.getGeographyCatalogs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: catalogs => this.catalogs.set(catalogs),
+      error: () => this.catalogError.set('No se pudieron cargar las ciudades y zonas.'),
+    });
+  }
 
   readonly cardActions = computed<readonly EntityPageCardAction[]>(() => [
     {
@@ -84,6 +112,7 @@ export class PricePolicyCreatePage {
   });
 
   submit(value: DynamicFormValue): void {
+    if (this.store.createSaving()) return;
     try {
       this.store.createPolicy(
         mapPricePolicyFormToCreatePayload(value),

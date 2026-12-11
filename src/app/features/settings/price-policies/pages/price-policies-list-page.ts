@@ -160,12 +160,13 @@ export class PricePoliciesListPage {
 
   handleFilterChange(event: TableFilterChangeEvent): void {
     if (event.key === 'scopeType') {
-      this.store.setScopeFilter(event.value as PricePolicyScopeType | null);
+      const scope = Object.values(PricePolicyScopeType).find(item => item === event.value);
+      if (scope || event.value === null) this.store.setScopeFilter(scope ?? null);
       return;
     }
 
     if (event.key === 'active') {
-      this.store.setActiveFilter(event.value as boolean | null);
+      if (typeof event.value === 'boolean' || event.value === null) this.store.setActiveFilter(event.value);
     }
   }
 

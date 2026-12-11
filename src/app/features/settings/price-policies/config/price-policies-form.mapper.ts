@@ -9,7 +9,10 @@ import {
   PricePolicyScopeType,
   UpdatePricePolicyPayload,
 } from '../data-access/price-policies.models';
+import { readComposition } from './policy-composition.mapper';
+import { parseSettingNumber } from '../../system-settings/utils/system-setting-value.utils';
 
+/** Map the persisted tariff without forwarding internal composition metadata to legacy price JSON. */
 export function mapPricePolicyToFormValue(
   policy?: PricePolicy | null,
 ): PricePolicyFormValue | null {
@@ -28,24 +31,34 @@ export function mapPricePolicyToFormValue(
     effectiveTo: policy.effectiveTo,
     timezone: policy.timezone,
     conditionsJson: JSON.stringify(policy.conditions ?? {}, null, 2),
-    priceJson: JSON.stringify(policy.price ?? {}, null, 2),
+    priceJson: JSON.stringify(legacyPrice(policy.price), null, 2),
+    combinationMode: 'KEEP',
+    factorUnit: 'MULTIPLIER',
   };
 }
 
+/** Validate the scope and opt-in composition before sending a single atomic create request. */
 export function mapPricePolicyFormToCreatePayload(
   value: DynamicFormValue,
 ): CreatePricePolicyPayload {
   const scopeType = readScope(value);
   const cityId = normalizeNullableText(value['cityId']);
   const zoneId = normalizeNullableText(value['zoneId']);
+  const name = readString(value, 'name').trim();
+  const priority = readNumber(value, 'priority', 100);
+  if (!name || name.length > 140 || !Number.isInteger(priority) || priority < 0 || priority > 100000) throw new Error('Nombre o prioridad no válidos.');
+  if (scopeType === PricePolicyScopeType.CITY && !cityId || scopeType === PricePolicyScopeType.ZONE && !zoneId) throw new Error('Selecciona el destino del ámbito.');
+  const composition = readComposition(value);
+  const price = parseJsonObject<PricePolicyPrice>(readString(value, 'priceJson'), 'El precio debe ser un JSON válido.');
+  if ('combination_mode' in price || 'factor_unit' in price) throw new Error('Utiliza los controles de composición, no los metadatos JSON.');
 
   return {
-    name: readString(value, 'name').trim(),
+    name,
     scopeType,
     cityId: scopeType === PricePolicyScopeType.CITY ? cityId : null,
     zoneId: scopeType === PricePolicyScopeType.ZONE ? zoneId : null,
     active: readBoolean(value, 'active', true),
-    priority: readNumber(value, 'priority', 100),
+    priority,
     effectiveFrom: normalizeNullableText(value['effectiveFrom']),
     effectiveTo: normalizeNullableText(value['effectiveTo']),
     timezone: readString(value, 'timezone', 'America/Havana').trim() || 'UTC',
@@ -53,17 +66,32 @@ export function mapPricePolicyFormToCreatePayload(
       readString(value, 'conditionsJson', '{}'),
       'Las condiciones deben ser un JSON válido.',
     ),
-    price: parseJsonObject<PricePolicyPrice>(
-      readString(value, 'priceJson', '{}'),
-      'El precio debe ser un JSON válido.',
-    ),
+    price,
+    ...(composition && { composition }),
   };
 }
 
+/** Omit unchanged rates; explicit changes are sent through the composition field. */
 export function mapPricePolicyFormToUpdatePayload(
   value: DynamicFormValue,
+  previous: PricePolicy,
 ): UpdatePricePolicyPayload {
-  return mapPricePolicyFormToCreatePayload(value);
+  const payload: UpdatePricePolicyPayload = mapPricePolicyFormToCreatePayload(value);
+  if (previous.price.factor_unit === 'MULTIPLIER' && payload.price) {
+    for (const key of ['base_fare', 'per_km', 'per_minute', 'minimum_fare'] as const) {
+      if (payload.price[key] !== previous.price[key]) throw new Error('Modifica los factores explícitos mediante los controles de composición, no mediante el JSON.');
+    }
+  }
+  if (JSON.stringify(payload.price) === JSON.stringify(legacyPrice(previous.price))) delete payload.price;
+  return payload;
+}
+
+/** Strip only API metadata; the backend preserves stored explicit units on ordinary edits. */
+function legacyPrice(price: PricePolicyPrice): PricePolicyPrice {
+  const copy = { ...price };
+  delete copy.combination_mode;
+  delete copy.factor_unit;
+  return copy;
 }
 
 function readScope(value: DynamicFormValue): PricePolicyScopeType {
@@ -77,7 +105,7 @@ function readScope(value: DynamicFormValue): PricePolicyScopeType {
     return scope;
   }
 
-  return PricePolicyScopeType.GLOBAL;
+  throw new Error('Selecciona un alcance válido.');
 }
 
 function readString(
@@ -95,9 +123,11 @@ function readNumber(
   key: string,
   fallback: number,
 ): number {
-  const raw = Number(value[key]);
-
-  return Number.isFinite(raw) ? raw : fallback;
+  const raw = value[key];
+  if (raw === undefined) return fallback;
+  const parsed = parseSettingNumber(raw);
+  if (parsed === undefined) throw new Error('Introduce un número válido.');
+  return parsed;
 }
 
 function readBoolean(
@@ -125,7 +155,7 @@ function parseJsonObject<T>(
   errorMessage: string,
 ): T {
   try {
-    const parsed = JSON.parse(value || '{}');
+    const parsed: unknown = JSON.parse(value);
 
     if (
       parsed === null ||
