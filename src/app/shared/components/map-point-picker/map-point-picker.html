@@ -12,7 +12,10 @@
   <p class="map-point-picker__status" aria-live="polite">{{ target() === null ? 'Selecciona una acción para modificar los puntos.' : 'Seleccionando: ' + targetLabel() }}</p>
   <div class="map-point-picker__map" #mapHost aria-label="Mapa interactivo de origen, destino y paradas"></div>
   @if (loading()) { <p role="status">Cargando mapa...</p> }
-  @if (mapError(); as message) { <p role="status" class="map-point-picker__notice">{{ message }}</p> }
+  @if (mapError(); as message) {
+    <p role="status" class="map-point-picker__notice">{{ message }}</p>
+    <button mat-stroked-button type="button" [disabled]="loading() || disabled()" (click)="retry()">Reintentar mapa</button>
+  }
   <small>La línea discontinua no representa una ruta por carretera. El mapa usa teselas públicas de OpenStreetMap.
     <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Informar de un error del mapa</a>.
   </small>

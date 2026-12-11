@@ -5,6 +5,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import type * as Leaflet from 'leaflet';
+import { developmentLog } from '../../../core/diagnostics/development-log';
+import { loadLeaflet } from './leaflet-loader';
 import { mapPoint, removeRoutePoint, setRoutePoint } from './map-point-picker.models';
 import type { MapPoint, MapRouteSelection, PointTarget } from './map-point-picker.models';
 
@@ -36,6 +38,9 @@ export class MapPointPicker {
   private map?: Leaflet.Map;
   private library?: typeof Leaflet;
   private layer?: Leaflet.LayerGroup;
+  private tiles?: Leaflet.TileLayer;
+  private initializing = false;
+  private tileFailureReported = false;
   private observer?: ResizeObserver;
   private destroyed = false;
 
@@ -43,9 +48,7 @@ export class MapPointPicker {
     afterNextRender(() => { void this.initialize(); });
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
-      this.observer?.disconnect();
-      this.map?.remove();
-      this.map = undefined;
+      this.disposeMap();
     });
     effect(() => {
       const route = this.value();
@@ -54,43 +57,106 @@ export class MapPointPicker {
     });
   }
 
-  /** Import only on entering the picker; no token, geocoder or route service required. */
+  /** Import only on entering the picker; distinguish loader, host and tile failures. */
   private async initialize(): Promise<void> {
+    if (this.destroyed || this.initializing || this.ready()) return;
+    this.initializing = true;
+    this.loading.set(true);
+    this.mapError.set(null);
+    this.tileFailureReported = false;
+    let stage = 'import';
     try {
-      const library = await import('leaflet');
+      developmentLog('map-point-picker', 'initialization.start');
+      const library = await loadLeaflet();
       if (this.destroyed) return;
       this.library = library;
+      stage = 'host';
+      const host = this.host().nativeElement;
+      if (!host.isConnected) throw new Error('Map host is not connected');
+      // A fresh inner container makes a retry safe even after a partially failed map constructor.
+      const container = host.ownerDocument.createElement('div');
+      container.style.width = '100%';
+      container.style.height = '100%';
+      host.replaceChildren(container);
+      stage = 'map';
       const center = this.center();
-      this.map = library.map(this.host().nativeElement, { scrollWheelZoom: false }).setView([center.lat, center.lng], this.zoom());
+      this.map = library.map(container, { scrollWheelZoom: false });
+      this.map.setView([center.lat, center.lng], this.zoom());
+      stage = 'tiles';
       const tiles = library.tileLayer(this.tileUrl(), {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).addTo(this.map);
+      });
+      this.tiles = tiles;
+      // Register before addTo; no tile URL, token or coordinates are written to logs.
       tiles.on('tileerror', () => {
-        if (!this.destroyed) this.mapError.set('No se pudieron cargar algunas teselas. Puedes introducir los puntos en el modo manual.');
+        if (this.destroyed) return;
+        this.mapError.set('No se pudieron cargar algunas teselas. Puedes reintentar o introducir los puntos en el modo manual.');
+        if (!this.tileFailureReported) {
+          this.tileFailureReported = true;
+          console.warn('[Rodando:map-point-picker] tiles.failed');
+        }
       });
-      tiles.on('tileload', () => {
-        if (!this.destroyed) this.mapError.set(null);
+      tiles.on('load', () => {
+        if (!this.destroyed && !this.tileFailureReported) this.mapError.set(null);
       });
+      tiles.addTo(this.map);
+      stage = 'layers';
       this.layer = library.layerGroup().addTo(this.map);
       this.map.on('click', (event: Leaflet.LeafletMouseEvent) => {
         if (this.disabled() || this.target() === null) return;
         const coordinate = event.latlng.wrap();
         this.choose(coordinate.lat, coordinate.lng);
       });
+      stage = 'resize';
       if (typeof ResizeObserver !== 'undefined') {
         this.observer = new ResizeObserver(() => this.map?.invalidateSize({ pan: false }));
-        this.observer.observe(this.host().nativeElement);
+        this.observer.observe(host);
       }
       this.ready.set(true);
-    } catch {
+      developmentLog('map-point-picker', 'initialization.ready');
+    } catch (error: unknown) {
       if (!this.destroyed) {
-        this.map?.remove();
-        this.map = undefined;
-        this.mapError.set('El mapa no está disponible. Utiliza la selección manual de coordenadas.');
+        this.ready.set(false);
+        // Visible in optimized Vercel builds, unlike opt-in development logs.
+        const name = error instanceof Error ? error.name : 'UnknownError';
+        const message = error instanceof Error ? error.message.replace(/https?:\/\/[^\s]+/gi, '[URL]').slice(0, 240) : 'Unknown initialization error';
+        console.warn('[Rodando:map-point-picker] initialization.failed', { stage, name, message });
+        this.disposeMap();
+        this.mapError.set('No se pudo iniciar el mapa. Reintenta o utiliza la selección manual de coordenadas.');
       }
     } finally {
+      this.initializing = false;
       if (!this.destroyed) this.loading.set(false);
+    }
+  }
+
+  /** Retry without clearing the parent-owned origin, destination or stops. */
+  retry(): void {
+    if (this.disabled() || this.loading() || this.destroyed) return;
+    if (this.ready() && this.tiles) {
+      this.tileFailureReported = false;
+      this.mapError.set(null);
+      this.tiles.redraw();
+      developmentLog('map-point-picker', 'tiles.retry');
+      return;
+    }
+    void this.initialize();
+  }
+
+  /** Release the map and observer on failure and navigation away. */
+  private disposeMap(): void {
+    this.observer?.disconnect();
+    this.observer = undefined;
+    try {
+      this.map?.remove();
+    } catch {
+      console.warn('[Rodando:map-point-picker] cleanup.failed');
+    } finally {
+      this.map = undefined;
+      this.tiles = undefined;
+      this.layer = undefined;
+      this.library = undefined;
     }
   }
 
