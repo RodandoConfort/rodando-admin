@@ -31,6 +31,10 @@
     <app-date-field [field]="field()" [control]="control()" />
   }
 
+  @case ('datetime') {
+    <app-datetime-field [field]="field()" [control]="control()" />
+  }
+
   @case ('file') {
     <app-file-field [field]="field()" [control]="control()" />
   }

@@ -1,0 +1,48 @@
+<section class="map-point-picker">
+  <header>
+    <h3>Ubicación del viaje</h3>
+    <p>Elige un punto y pulsa sobre el mapa. También puedes arrastrar los marcadores. No selecciones ubicaciones personales o confidenciales.</p>
+  </header>
+  <div class="map-point-picker__actions">
+    <button mat-stroked-button type="button" [disabled]="disabled()" [attr.aria-pressed]="target() === 'pickup'" (click)="select('pickup')">Origen</button>
+    <button mat-stroked-button type="button" [disabled]="disabled()" [attr.aria-pressed]="target() === 'destination'" (click)="select('destination')">Destino</button>
+    <button mat-stroked-button type="button" [disabled]="disabled()" [attr.aria-pressed]="target() === 'append'" (click)="select('append')">Añadir parada</button>
+    <button mat-button type="button" [disabled]="!ready()" (click)="fitPoints()">Ver todos los puntos</button>
+  </div>
+  <p class="map-point-picker__status" aria-live="polite">{{ target() === null ? 'Selecciona una acción para modificar los puntos.' : 'Seleccionando: ' + targetLabel() }}</p>
+  <div class="map-point-picker__map" #mapHost aria-label="Mapa interactivo de origen, destino y paradas"></div>
+  @if (loading()) { <p role="status">Cargando mapa...</p> }
+  @if (mapError(); as message) { <p role="status" class="map-point-picker__notice">{{ message }}</p> }
+  <small>La línea discontinua no representa una ruta por carretera. El mapa usa teselas públicas de OpenStreetMap.
+    <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Informar de un error del mapa</a>.
+  </small>
+  <div class="map-point-picker__points">
+    <div class="map-point-picker__point">
+      <div><strong>Origen</strong><span>{{ coordinateLabel(value().pickup) }}</span></div>
+      <button mat-button type="button" [disabled]="disabled()" (click)="select('pickup')">Cambiar</button>
+      <button mat-button type="button" [disabled]="disabled() || !value().pickup" (click)="remove('pickup')">Quitar</button>
+    </div>
+    @for (point of value().stops; track $index; let index = $index) {
+      <div class="map-point-picker__point">
+        <div><strong>Parada {{ index + 1 }}</strong><span>{{ coordinateLabel(point) }}</span></div>
+        <button mat-button type="button" [disabled]="disabled()" (click)="select(index)">Cambiar</button>
+        <button mat-button type="button" [disabled]="disabled()" (click)="remove(index)">Quitar</button>
+      </div>
+    }
+    <div class="map-point-picker__point">
+      <div><strong>Destino</strong><span>{{ coordinateLabel(value().destination) }}</span></div>
+      <button mat-button type="button" [disabled]="disabled()" (click)="select('destination')">Cambiar</button>
+      <button mat-button type="button" [disabled]="disabled() || !value().destination" (click)="remove('destination')">Quitar</button>
+    </div>
+  </div>
+  <details>
+    <summary>Entrada manual de respaldo</summary>
+    <p>Selecciona arriba el origen, destino o parada que deseas establecer.</p>
+    <div class="map-point-picker__manual">
+      <mat-form-field appearance="outline"><mat-label>Latitud</mat-label><input matInput type="number" step="any" min="-90" max="90" #lat [disabled]="disabled()" /></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Longitud</mat-label><input matInput type="number" step="any" min="-180" max="180" #lng [disabled]="disabled()" /></mat-form-field>
+      <button mat-stroked-button type="button" [disabled]="disabled() || target() === null" (click)="choose(lat.value, lng.value)">Establecer punto</button>
+    </div>
+  </details>
+  @if (pointError(); as message) { <p role="alert" class="map-point-picker__notice">{{ message }}</p> }
+</section>

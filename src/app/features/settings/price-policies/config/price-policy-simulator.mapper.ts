@@ -1,3 +1,6 @@
+import { orderedRoute } from '../../../../shared/components/map-point-picker/map-point-picker.models';
+import type { MapRouteSelection } from '../../../../shared/components/map-point-picker/map-point-picker.models';
+import { nullableIsoInstant } from '../../../../shared/form/fields/datetime-field/datetime.utils';
 import type { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 import type { PricePreviewRequest, PriceScenarioRequest, PreviewPoint } from '../data-access/price-policies.models';
 import { parseSettingNumber } from '../../system-settings/utils/system-setting-value.utils';
@@ -22,7 +25,9 @@ function point(value: unknown): PreviewPoint {
 }
 
 /** Map the exact preview DTO, with destination last and no currency override. */
-export function mapPricePreviewRequest(value: DynamicFormValue): PricePreviewRequest {
+export function mapPricePreviewRequest(value: DynamicFormValue, route?: MapRouteSelection): PricePreviewRequest {
+  if (route) return { vehicleCategoryId: id(value['vehicleCategoryId']), serviceClassId: id(value['serviceClassId']), ...orderedRoute(route) };
+  // Retain compatibility for callers using the original coordinate mapper.
   const raw = value['intermediateStops'];
   let stops: PreviewPoint[] = [];
   if (typeof raw === 'string' && raw.trim()) {
@@ -39,13 +44,10 @@ export function mapPricePreviewRequest(value: DynamicFormValue): PricePreviewReq
 }
 
 /** Scenario-only inputs never leak into the ordinary passenger-compatible request. */
-export function mapPriceScenarioRequest(value: DynamicFormValue): PriceScenarioRequest {
-  const request: PriceScenarioRequest = mapPricePreviewRequest(value);
-  const at = value['at'];
-  if (typeof at === 'string' && at.trim()) {
-    if (!/(Z|[+-]\d{2}:\d{2})$/i.test(at) || !Number.isFinite(Date.parse(at))) throw new Error('Introduce una fecha ISO con zona horaria.');
-    request.at = new Date(at).toISOString();
-  }
+export function mapPriceScenarioRequest(value: DynamicFormValue, route?: MapRouteSelection): PriceScenarioRequest {
+  const request: PriceScenarioRequest = mapPricePreviewRequest(value, route);
+  const at = nullableIsoInstant(value['at']);
+  if (at) request.at = new Date(at).toISOString();
   const fuel = optionalNumber(value['fuelPrice'], 0.01, 1000000);
   const demand = optionalNumber(value['demandMultiplier'], 0.5, 5);
   const surge = optionalNumber(value['surgeMultiplier'], 0.5, 5);
