@@ -24,6 +24,8 @@ import {
 } from '../../config/driver-onboarding-form.config';
 import { DriversStore } from '../../data-access/drivers.store';
 import { calendarDay } from '../../config/driver-profile-form.utils';
+import { DriverStepperSyncDirective } from './driver-stepper-sync.directive';
+import { developmentLog } from '../../../../core/diagnostics/development-log';
 import type { DynamicFormConfig } from '../../../../shared/form/form.types';
 
 @Component({
@@ -31,6 +33,7 @@ import type { DynamicFormConfig } from '../../../../shared/form/form.types';
   standalone: true,
   imports: [
     MatStepperModule,
+    DriverStepperSyncDirective,
     MatButtonModule,
     MatIconModule,
     DynamicForm,
@@ -47,6 +50,7 @@ export class DriverCreatePage {
   private readonly route = inject(ActivatedRoute);
 
   readonly recoveryMode = signal(false);
+  readonly editingUser = signal(false);
   readonly recoveryFormConfig = RECOVER_DRIVER_USER_FORM_CONFIG;
 
   /** The initial password is only shown for account creation; photo upload is disabled. */
@@ -57,11 +61,16 @@ export class DriverCreatePage {
       .map((field) => field.type === 'image'
         ? { ...field, disabled: true, hint: 'Carga de fotografías temporalmente deshabilitada.' }
         : field),
-    submitLabel: 'Guardar y continuar',
+    submitLabel: this.store.createdUser() ? 'Guardar cambios' : 'Guardar y continuar',
     submitLoadingLabel: this.store.createdUser() ? 'Guardando usuario...' : 'Creando usuario...',
     submitIcon: 'arrow_forward',
     showCancel: false,
   }));
+
+  /** Close the explicit edit mode whenever the wizard leaves the account step. */
+  private readonly closeUserEditEffect = effect(() => {
+    if (this.store.currentStepIndex() !== 0) this.editingUser.set(false);
+  });
 
   readonly driverProfileFormConfig = {
     ...CREATE_DRIVER_PROFILE_FORM_CONFIG,
@@ -205,11 +214,31 @@ export class DriverCreatePage {
     }
   }
 
+  /** Header navigation is checked by the store; rendered selection follows afterwards. */
   onStepChange(index: number): void {
+    const previous = this.store.currentStepIndex();
+    if (index === previous) return;
     this.store.goToStep(index);
+    developmentLog('driver-onboarding', 'step.header-selection', {
+      requested: index,
+      accepted: this.store.currentStepIndex(),
+      previous,
+    }, this.store.currentStepIndex() !== index);
+  }
+
+  /** Open account editing only on explicit request. */
+  beginUserEdit(): void {
+    if (!this.store.createdUser() || this.store.onboardingBusy()) return;
+    this.editingUser.set(true);
+  }
+
+  cancelUserEdit(): void {
+    if (this.store.onboardingBusy()) return;
+    this.editingUser.set(false);
   }
 
   submitUserStep(value: DynamicFormValue): void {
+    if (this.store.createdUser() && !this.editingUser()) return;
     this.store.submitUserStep(value);
   }
 
