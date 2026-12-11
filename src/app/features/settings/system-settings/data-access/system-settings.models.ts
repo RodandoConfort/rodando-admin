@@ -27,6 +27,7 @@ export enum SystemSettingKey {
   TRIPS_ESTIMATED_SPEED_KMPH = 'trips.estimated_speed_kmph',
 }
 
+/** API metadata; secret values are deliberately returned as null. */
 export interface SystemSetting {
   id: string;
   key: string;
@@ -80,6 +81,7 @@ export interface SystemSettingFormValue extends Record<string, unknown> {
   valueType: SystemSettingValueType;
   valueText: string;
   valueBoolean: boolean;
+  replaceSecretValue?: boolean;
   description: string | null;
   active: boolean;
   isPublic: boolean;
@@ -119,6 +121,7 @@ export function getSystemSettingValueTypeLabel(
   );
 }
 
+/** Mask secret values independently of their type. */
 export function formatSystemSettingValue(setting: SystemSetting): string {
   if (setting.isSecret) {
     return '••••••';
@@ -129,7 +132,7 @@ export function formatSystemSettingValue(setting: SystemSetting): string {
   }
 
   if (setting.valueType === SystemSettingValueType.BOOLEAN) {
-    return setting.value ? 'Sí' : 'No';
+    return setting.value === true || setting.value === 'true' ? 'Sí' : 'No';
   }
 
   if (setting.valueType === SystemSettingValueType.JSON) {

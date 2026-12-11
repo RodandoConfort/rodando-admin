@@ -7,7 +7,9 @@ import {
   SystemSettingValueType,
   UpdateSystemSettingPayload,
 } from '../data-access/system-settings.models';
+import { parseSettingNumber, validateSettingValue } from '../utils/system-setting-value.utils';
 
+/** Map API values to controls without populating a secret in the browser form. */
 export function mapSystemSettingToFormValue(
   setting?: SystemSetting | null,
 ): SystemSettingFormValue {
@@ -30,15 +32,16 @@ export function mapSystemSettingToFormValue(
     group: setting.group,
     valueType: setting.valueType,
     valueText:
-      setting.valueType === SystemSettingValueType.JSON
+      setting.isSecret ? '' : setting.valueType === SystemSettingValueType.JSON
         ? JSON.stringify(setting.value ?? {}, null, 2)
         : setting.valueType === SystemSettingValueType.BOOLEAN
           ? ''
           : String(setting.value ?? ''),
     valueBoolean:
       setting.valueType === SystemSettingValueType.BOOLEAN
-        ? Boolean(setting.value)
+        ? !setting.isSecret && (setting.value === true || setting.value === 'true')
         : false,
+    replaceSecretValue: false,
     description: setting.description ?? null,
     active: setting.active,
     isPublic: setting.isPublic,
@@ -46,16 +49,20 @@ export function mapSystemSettingToFormValue(
   };
 }
 
+/** Create a validated request, preserving explicit zero and false. */
 export function mapSystemSettingFormToCreatePayload(
   formValue: DynamicFormValue,
 ): CreateSystemSettingPayload {
   const valueType = readValueType(formValue);
+  const key = readString(formValue, 'key').trim();
+  if (!key || key.length > 120) throw new Error('Introduce una clave válida.');
+  assertVisibility(formValue);
 
   return {
-    key: readString(formValue, 'key').trim(),
+    key,
     group: readGroup(formValue),
     valueType,
-    value: parseSystemSettingValue(formValue, valueType),
+    value: validateSettingValue(key, valueType, parseSystemSettingValue(formValue, valueType)),
     description: normalizeNullableText(formValue['description']),
     active: readBoolean(formValue, 'active', true),
     isPublic: readBoolean(formValue, 'isPublic', false),
@@ -63,21 +70,43 @@ export function mapSystemSettingFormToCreatePayload(
   };
 }
 
+/** Preserve masked secrets unless the administrator explicitly replaces their value. */
 export function mapSystemSettingFormToUpdatePayload(
   formValue: DynamicFormValue,
+  previous: SystemSetting,
 ): UpdateSystemSettingPayload {
   const valueType = readValueType(formValue);
-
-  return {
+  assertVisibility(formValue);
+  const isSecret = readBoolean(formValue, 'isSecret', false);
+  const preserveSecret = previous.isSecret && !readBoolean(formValue, 'replaceSecretValue', false);
+  if (preserveSecret && (valueType !== previous.valueType || !isSecret)) {
+    throw new Error('Para cambiar el tipo o quitar la protección de un secreto, proporciona un valor nuevo.');
+  }
+  const payload: UpdateSystemSettingPayload = {
     group: readGroup(formValue),
     valueType,
-    value: parseSystemSettingValue(formValue, valueType),
     description: normalizeNullableText(formValue['description']),
     active: readBoolean(formValue, 'active', true),
     isPublic: readBoolean(formValue, 'isPublic', false),
-    isSecret: readBoolean(formValue, 'isSecret', false),
+    isSecret,
   };
+  if (!preserveSecret) {
+    const next = validateSettingValue(previous.key, valueType, parseSystemSettingValue(formValue, valueType));
+    if (previous.isSecret || valueType !== previous.valueType || JSON.stringify(next) !== JSON.stringify(previous.value)) {
+      payload.value = next;
+    }
+  }
+  return payload;
 }
+
+/** A secret must never be configured as public. */
+function assertVisibility(formValue: DynamicFormValue): void {
+  if (readBoolean(formValue, 'isPublic', false) && readBoolean(formValue, 'isSecret', false)) {
+    throw new Error('Una configuración secreta no puede ser pública.');
+  }
+}
+
+/** Parse the selected editor without blank numeric/JSON coercion. */
 
 function parseSystemSettingValue(
   formValue: DynamicFormValue,
@@ -90,9 +119,9 @@ function parseSystemSettingValue(
   }
 
   if (valueType === SystemSettingValueType.NUMBER) {
-    const numberValue = Number(valueText);
+    const numberValue = parseSettingNumber(valueText);
 
-    if (!Number.isFinite(numberValue)) {
+    if (numberValue === undefined) {
       throw new Error('El valor debe ser un número válido.');
     }
 
@@ -105,7 +134,7 @@ function parseSystemSettingValue(
 
   if (valueType === SystemSettingValueType.JSON) {
     try {
-      const parsed = JSON.parse(valueText || '{}');
+      const parsed: unknown = JSON.parse(valueText);
 
       if (
         parsed === null ||
@@ -121,7 +150,7 @@ function parseSystemSettingValue(
     }
   }
 
-  return valueText;
+  throw new Error('Tipo de configuración no válido.');
 }
 
 function readGroup(formValue: DynamicFormValue): SystemSettingGroup {
@@ -137,7 +166,7 @@ function readGroup(formValue: DynamicFormValue): SystemSettingGroup {
     return value;
   }
 
-  return SystemSettingGroup.GENERAL;
+  throw new Error('Selecciona un grupo válido.');
 }
 
 function readValueType(formValue: DynamicFormValue): SystemSettingValueType {
@@ -152,7 +181,7 @@ function readValueType(formValue: DynamicFormValue): SystemSettingValueType {
     return value;
   }
 
-  return SystemSettingValueType.STRING;
+  throw new Error('Selecciona un tipo de valor válido.');
 }
 
 function readString(

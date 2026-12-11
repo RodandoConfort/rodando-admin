@@ -31,6 +31,7 @@ import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
     >
       <app-dynamic-form
         [config]="formConfig"
+        debugScope="system-settings:create"
         [saving]="store.createSaving()"
         [error]="store.createError()"
         (submitted)="submit($event)"
@@ -77,7 +78,9 @@ export class SystemSettingCreatePage {
     });
   });
 
+  /** Map and validate the form before starting the create request. */
   submit(value: DynamicFormValue): void {
+    if (this.store.createSaving()) return;
     try {
       this.store.createSetting(
         mapSystemSettingFormToCreatePayload(value),
@@ -98,6 +101,7 @@ export class SystemSettingCreatePage {
   }
 
   goBack(): void {
+    if (this.store.createSaving()) return;
     this.router.navigate(['..'], {
       relativeTo: this.route,
     });

@@ -1,3 +1,4 @@
+import type { DataTableConfig } from '../../../../shared/table/table.types';
 import { PaginationMeta } from '../../../../core/api/pagination.model';
 
 import {
@@ -9,14 +10,16 @@ import {
   SystemSettingsQuery,
 } from '../data-access/system-settings.models';
 
+/** Build the actual shared table contract with search, filters and server pagination. */
 export function buildSystemSettingsTableConfig(
   query: SystemSettingsQuery,
   pagination: PaginationMeta,
   activeSavingKey: string | null,
-) {
+): DataTableConfig<SystemSetting> {
   return {
+    trackBy: (row) => row.key,
+    toolbar: {
     search: {
-      enabled: true,
       placeholder: 'Buscar por clave o descripción...',
       value: query.search ?? '',
     },
@@ -24,7 +27,6 @@ export function buildSystemSettingsTableConfig(
       {
         key: 'group',
         label: 'Grupo',
-        type: 'select',
         value: query.group ?? null,
         options: [
           {
@@ -37,7 +39,6 @@ export function buildSystemSettingsTableConfig(
       {
         key: 'active',
         label: 'Estado',
-        type: 'select',
         value: query.active ?? null,
         options: [
           {
@@ -57,7 +58,6 @@ export function buildSystemSettingsTableConfig(
       {
         key: 'isPublic',
         label: 'Visibilidad',
-        type: 'select',
         value: query.isPublic ?? null,
         options: [
           {
@@ -75,6 +75,7 @@ export function buildSystemSettingsTableConfig(
         ],
       },
     ],
+    },
     columns: [
       {
         key: 'key',
@@ -131,15 +132,12 @@ export function buildSystemSettingsTableConfig(
         key: 'toggle-active',
         label: 'Activar/desactivar',
         icon: 'power_settings_new',
-        disabled: (row: SystemSetting) => activeSavingKey === row.key,
+        disabled: () => activeSavingKey !== null,
       },
     ],
-    pagination,
-    emptyState: {
-      icon: 'tune',
-      title: 'No hay configuraciones',
-      description: 'No se encontraron variables del sistema con esos filtros.',
-    },
-    createButtonLabel: 'Nueva variable',
-  } as any;
+    pagination: { length: pagination.total, pageIndex: Math.max(0, pagination.page - 1), pageSize: pagination.limit, pageSizeOptions: [10, 25, 50, 100], showFirstLastButtons: true },
+    emptyTitle: 'No hay configuraciones',
+    emptyDescription: 'No se encontraron variables del sistema con esos filtros.',
+    emptyActionLabel: 'Nueva variable',
+  };
 }
