@@ -1,3 +1,4 @@
+import type { DataTableConfig } from '../../../../shared/table/table.types';
 import { PaginationMeta } from '../../../../core/api/pagination.model';
 
 import {
@@ -13,10 +14,11 @@ export function buildPricePoliciesTableConfig(
   query: PricePoliciesQuery,
   pagination: PaginationMeta,
   activeSavingId: string | null,
-) {
+): DataTableConfig<PricePolicy> {
   return {
+    trackBy: row => row.id,
+    toolbar: {
     search: {
-      enabled: true,
       placeholder: 'Buscar por nombre...',
       value: query.search ?? '',
     },
@@ -24,7 +26,6 @@ export function buildPricePoliciesTableConfig(
       {
         key: 'scopeType',
         label: 'Alcance',
-        type: 'select',
         value: query.scopeType ?? null,
         options: [
           {
@@ -37,7 +38,6 @@ export function buildPricePoliciesTableConfig(
       {
         key: 'active',
         label: 'Estado',
-        type: 'select',
         value: query.active ?? null,
         options: [
           {
@@ -55,6 +55,7 @@ export function buildPricePoliciesTableConfig(
         ],
       },
     ],
+    },
     columns: [
       {
         key: 'name',
@@ -103,15 +104,12 @@ export function buildPricePoliciesTableConfig(
         key: 'toggle-active',
         label: 'Activar/desactivar',
         icon: 'power_settings_new',
-        disabled: (row: PricePolicy) => activeSavingId === row.id,
+        disabled: () => activeSavingId !== null,
       },
     ],
-    pagination,
-    emptyState: {
-      icon: 'payments',
-      title: 'No hay políticas de precio',
-      description: 'No se encontraron políticas con los filtros seleccionados.',
-    },
-    createButtonLabel: 'Nueva política',
-  } as any;
+    pagination: { length: pagination.total, pageIndex: Math.max(0, pagination.page - 1), pageSize: pagination.limit, pageSizeOptions: [10, 25, 50, 100], showFirstLastButtons: true },
+    emptyTitle: 'No hay políticas de precio',
+    emptyDescription: 'No se encontraron políticas con los filtros seleccionados.',
+    emptyActionLabel: 'Nueva política',
+  };
 }

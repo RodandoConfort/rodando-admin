@@ -1,3 +1,7 @@
+import { Validators } from '@angular/forms';
+import type { DynamicFieldConfig, DynamicFormConfig } from '../../../../shared/form/form.types';
+import type { GeographyCatalogs } from '../data-access/price-policies.models';
+import { POLICY_COMPOSITION_FIELDS } from './policy-composition.fields';
 import {
   PRICE_POLICY_SCOPE_OPTIONS,
   PricePolicyScopeType,
@@ -19,20 +23,20 @@ const DEFAULT_PRICE_JSON = JSON.stringify(
   2,
 );
 
-export const PRICE_POLICY_FORM_FIELDS = [
+/** Typed CRUD fields; advanced JSON remains available for existing pricing conditions. */
+export const PRICE_POLICY_FORM_FIELDS: readonly DynamicFieldConfig[] = [
   {
     key: 'name',
     label: 'Nombre',
     type: 'text',
-    required: true,
-    maxLength: 140,
+    validators: [Validators.required, Validators.maxLength(140)],
     fullWidth: true,
   },
   {
     key: 'scopeType',
     label: 'Alcance',
     type: 'select',
-    required: true,
+    validators: [Validators.required],
     options: PRICE_POLICY_SCOPE_OPTIONS,
     defaultValue: PricePolicyScopeType.GLOBAL,
   },
@@ -55,8 +59,7 @@ export const PRICE_POLICY_FORM_FIELDS = [
     label: 'Prioridad',
     type: 'number',
     defaultValue: 100,
-    min: 0,
-    max: 100000,
+    validators: [Validators.required, Validators.min(0), Validators.max(100000)],
   },
   {
     key: 'timezone',
@@ -87,11 +90,12 @@ export const PRICE_POLICY_FORM_FIELDS = [
   },
   {
     key: 'priceJson',
-    label: 'Precio JSON',
+    label: 'Precio JSON (avanzado)',
+    hint: 'Para cambiar factores explícitos usa los controles de composición. No introduzcas metadatos en el JSON.',
     type: 'textarea',
     rows: 12,
     fullWidth: true,
-    required: true,
+    validators: [Validators.required],
     defaultValue: DEFAULT_PRICE_JSON,
   },
   {
@@ -100,16 +104,21 @@ export const PRICE_POLICY_FORM_FIELDS = [
     type: 'checkbox',
     defaultValue: true,
   },
-] as const;
+];
 
-export const CREATE_PRICE_POLICY_FORM_CONFIG = {
-  fields: PRICE_POLICY_FORM_FIELDS,
-  submitLabel: 'Crear política',
-  cancelLabel: 'Cancelar',
-} as any;
-
-export const EDIT_PRICE_POLICY_FORM_CONFIG = {
-  fields: PRICE_POLICY_FORM_FIELDS,
-  submitLabel: 'Guardar cambios',
-  cancelLabel: 'Cancelar',
-} as any;
+/** Catalog names replace manual UUID entry. No shared component changes. */
+export function buildPricePolicyFormConfig(catalogs: GeographyCatalogs, edit = false): DynamicFormConfig {
+  const fields = PRICE_POLICY_FORM_FIELDS.map((field): DynamicFieldConfig => {
+    if (field.key === 'cityId' || field.key === 'zoneId') {
+      const rows = field.key === 'cityId' ? catalogs.cities : catalogs.zones;
+      return { ...field, label: field.key === 'cityId' ? 'Ciudad' : 'Zona', type: 'select', options: [{ label: 'No aplica', value: null }, ...rows.map(row => ({ label: row.name, value: row.id }))] };
+    }
+    return field;
+  });
+  return {
+    fields: [...fields, ...POLICY_COMPOSITION_FIELDS],
+    submitLabel: edit ? 'Guardar cambios' : 'Crear política',
+    cancelLabel: 'Cancelar',
+    disableSubmitWhenInvalid: true,
+  };
+}

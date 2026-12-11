@@ -57,6 +57,7 @@ export interface PricePolicySimulatorResult {
   rateCard: Record<string, unknown>;
 }
 
+/** Legacy isolated-policy calculator, not used by the authoritative preview page. */
 export function simulatePricePolicyQuote(
   input: PricePolicySimulatorInput,
 ): PricePolicySimulatorResult {
@@ -142,17 +143,17 @@ function buildRateCard(input: PricePolicySimulatorInput) {
   const scope = policy?.scopeType ?? PricePolicyScopeType.GLOBAL;
 
   const baseFactor =
-    price.base_fare !== undefined ? factorFromPolicy(price.base_fare) : 1;
+    price.base_fare !== undefined ? factorFromPolicy(price.base_fare, price.factor_unit === 'MULTIPLIER') : 1;
 
   const perKmFactor =
-    price.per_km !== undefined ? factorFromPolicy(price.per_km) : 1;
+    price.per_km !== undefined ? factorFromPolicy(price.per_km, price.factor_unit === 'MULTIPLIER') : 1;
 
   const perMinFactor =
-    price.per_minute !== undefined ? factorFromPolicy(price.per_minute) : 1;
+    price.per_minute !== undefined ? factorFromPolicy(price.per_minute, price.factor_unit === 'MULTIPLIER') : 1;
 
   const minFareFactor =
     price.minimum_fare !== undefined
-      ? factorFromPolicy(price.minimum_fare)
+      ? factorFromPolicy(price.minimum_fare, price.factor_unit === 'MULTIPLIER')
       : 1;
 
   const policyMultiplier =
@@ -222,12 +223,14 @@ function buildRateCard(input: PricePolicySimulatorInput) {
   };
 }
 
-function factorFromPolicy(value: unknown, fallback = 1): number {
+function factorFromPolicy(value: unknown, explicit = false, fallback = 1): number {
   const n = Number(value);
 
   if (!Number.isFinite(n) || n <= 0) {
     return fallback;
   }
+
+  if (explicit) return r4(n);
 
   if (n >= 5) {
     return r4(1 + n / 100);

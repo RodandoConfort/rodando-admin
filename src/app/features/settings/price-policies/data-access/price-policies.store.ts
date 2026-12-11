@@ -4,6 +4,7 @@ import { tapResponse } from '@ngrx/operators';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { debounceTime, exhaustMap, pipe, switchMap, tap } from 'rxjs';
 
+import { developmentLog } from '../../../../core/diagnostics/development-log';
 import { PaginationMeta } from '../../../../core/api/pagination.model';
 
 import { PricePoliciesHttp } from './price-policies.http';
@@ -59,26 +60,27 @@ export class PricePoliciesStore {
 
   readonly loadPolicies = rxMethod<PricePoliciesQuery>(
     pipe(
-      tap(() => {
+      switchMap((query) => {
         this.listLoadingSignal.set(true);
         this.listErrorSignal.set(null);
-      }),
-      switchMap((query) =>
-        this.http.getPolicies(query).pipe(
+        developmentLog('price-policies', 'loadPolicies.request');
+        return this.http.getPolicies(query).pipe(
           tapResponse({
             next: (response) => {
+              developmentLog('price-policies', 'loadPolicies.success');
               this.policiesSignal.set(response.items);
               this.paginationSignal.set(response.meta);
             },
             error: (error: unknown) => {
+              developmentLog('price-policies', 'loadPolicies.failed', { status: error instanceof HttpErrorResponse ? error.status : null }, true);
               this.listErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.listLoadingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -143,26 +145,27 @@ export class PricePoliciesStore {
 
   readonly loadPolicyDetail = rxMethod<string>(
     pipe(
-      tap(() => {
+      switchMap((id) => {
         this.detailLoadingSignal.set(true);
         this.detailErrorSignal.set(null);
         this.selectedPolicySignal.set(null);
-      }),
-      switchMap((id) =>
-        this.http.getPolicyById(id).pipe(
+        developmentLog('price-policies', 'loadPolicyDetail.request');
+        return this.http.getPolicyById(id).pipe(
           tapResponse({
             next: (policy) => {
+              developmentLog('price-policies', 'loadPolicyDetail.success');
               this.selectedPolicySignal.set(policy);
             },
             error: (error: unknown) => {
+              developmentLog('price-policies', 'loadPolicyDetail.failed', { status: error instanceof HttpErrorResponse ? error.status : null }, true);
               this.detailErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.detailLoadingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -181,27 +184,28 @@ export class PricePoliciesStore {
 
   readonly createPolicy = rxMethod<CreatePricePolicyPayload>(
     pipe(
-      tap(() => {
+      exhaustMap((payload) => {
         this.createSavingSignal.set(true);
         this.createErrorSignal.set(null);
         this.createdPolicySignal.set(null);
-      }),
-      exhaustMap((payload) =>
-        this.http.createPolicy(payload).pipe(
+        developmentLog('price-policies', 'createPolicy.request');
+        return this.http.createPolicy(payload).pipe(
           tapResponse({
             next: (policy) => {
+              developmentLog('price-policies', 'createPolicy.success');
               this.createdPolicySignal.set(policy);
               this.reloadPolicies();
             },
             error: (error: unknown) => {
+              developmentLog('price-policies', 'createPolicy.failed', { status: error instanceof HttpErrorResponse ? error.status : null }, true);
               this.createErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.createSavingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -224,28 +228,29 @@ export class PricePoliciesStore {
 
   readonly updatePolicy = rxMethod<UpdatePolicyCommand>(
     pipe(
-      tap(() => {
+      exhaustMap(({ id, payload }) => {
         this.updateSavingSignal.set(true);
         this.updateErrorSignal.set(null);
         this.updatedPolicySignal.set(null);
-      }),
-      exhaustMap(({ id, payload }) =>
-        this.http.updatePolicy(id, payload).pipe(
+        developmentLog('price-policies', 'updatePolicy.request');
+        return this.http.updatePolicy(id, payload).pipe(
           tapResponse({
             next: (policy) => {
+              developmentLog('price-policies', 'updatePolicy.success');
               this.updatedPolicySignal.set(policy);
               this.selectedPolicySignal.set(policy);
               this.reloadPolicies();
             },
             error: (error: unknown) => {
+              developmentLog('price-policies', 'updatePolicy.failed', { status: error instanceof HttpErrorResponse ? error.status : null }, true);
               this.updateErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.updateSavingSignal.set(false);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -266,14 +271,14 @@ export class PricePoliciesStore {
 
   readonly setPolicyActive = rxMethod<SetPolicyActiveCommand>(
     pipe(
-      tap(({ id }) => {
+      exhaustMap(({ id, active }) => {
         this.activeSavingIdSignal.set(id);
         this.activeErrorSignal.set(null);
-      }),
-      exhaustMap(({ id, active }) =>
-        this.http.setPolicyActive(id, active).pipe(
+        developmentLog('price-policies', 'setPolicyActive.request');
+        return this.http.setPolicyActive(id, active).pipe(
           tapResponse({
             next: (policy) => {
+              developmentLog('price-policies', 'setPolicyActive.success');
               this.policiesSignal.update((items) =>
                 items.map((item) => (item.id === policy.id ? policy : item)),
               );
@@ -283,16 +288,18 @@ export class PricePoliciesStore {
               if (selected?.id === policy.id) {
                 this.selectedPolicySignal.set(policy);
               }
+              this.reloadPolicies();
             },
             error: (error: unknown) => {
+              developmentLog('price-policies', 'setPolicyActive.failed', { status: error instanceof HttpErrorResponse ? error.status : null }, true);
               this.activeErrorSignal.set(this.getErrorMessage(error));
             },
             finalize: () => {
               this.activeSavingIdSignal.set(null);
             },
           }),
-        ),
-      ),
+        );
+      }),
     ),
   );
 
@@ -309,14 +316,15 @@ export class PricePoliciesStore {
 
   private getErrorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      const backendMessage = error.error?.message;
+      const body: unknown = error.error;
+      const backendMessage = typeof body === 'object' && body !== null && 'message' in body ? body.message : undefined;
 
       if (typeof backendMessage === 'string') {
         return backendMessage;
       }
 
       if (Array.isArray(backendMessage)) {
-        return backendMessage.join(' ');
+        return backendMessage.filter((part): part is string => typeof part === 'string').join(' ');
       }
 
       return error.message || 'Ha ocurrido un error de red.';

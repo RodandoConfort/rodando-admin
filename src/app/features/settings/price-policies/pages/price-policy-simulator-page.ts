@@ -1,179 +1,90 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
-
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { finalize } from 'rxjs';
 import { EntityPageCard } from '../../../../shared/components/entity-page-card/entity-page-card';
 import { DynamicForm } from '../../../../shared/form/dynamic-form/dynamic-form';
-import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
-
+import type { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
+import { developmentLog } from '../../../../core/diagnostics/development-log';
 import { PricePoliciesSegments } from '../components/price-policies-segments/price-policies-segments';
 import { buildPricePolicySimulatorFormConfig } from '../config/price-policy-simulator-form.config';
-import {
-  mapPricePolicySimulatorFormToInput,
-  readSimulatorPolicyId,
-} from '../config/price-policy-simulator.mapper';
-import { PricePoliciesStore } from '../data-access/price-policies.store';
-import { PricePolicy } from '../data-access/price-policies.models';
-import {
-  PricePolicySimulatorResult,
-  simulatePricePolicyQuote,
-} from '../simulator/price-policy-simulator.util';
+import { mapPricePreviewRequest, mapPriceScenarioRequest } from '../config/price-policy-simulator.mapper';
+import { PricePoliciesHttp } from '../data-access/price-policies.http';
+import type { PreviewCatalogs, PricePreviewResult } from '../data-access/price-policies.models';
 
 @Component({
   selector: 'app-price-policy-simulator-page',
   standalone: true,
-  imports: [
-    EntityPageCard,
-    DynamicForm,
-    PricePoliciesSegments,
-  ],
+  imports: [EntityPageCard, DynamicForm, PricePoliciesSegments, MatButtonModule],
   template: `
-    <app-entity-page-card
-      title="Simulador de precios"
-      subtitle="Selecciona una política, introduce los datos del viaje y simula el precio final antes de ajustar la configuración."
-      icon="calculate"
-    >
+    <app-entity-page-card title="Simulador de precios" subtitle="Consulta el motor real de precios sin crear viajes ni guardar cambios." icon="calculate">
       <app-price-policies-segments />
-
-      @if (store.listError(); as listError) {
-        <div class="price-policy-simulator-page__error" role="alert">
-          {{ listError }}
-        </div>
-      }
-
       <section class="price-policy-simulator-page">
         <section class="price-policy-simulator-page__intro">
-          <strong>Cómo usarlo</strong>
-          <p>
-            El simulador toma una política de precio existente y calcula cuánto
-            costaría un viaje con los datos introducidos. Sirve para probar
-            cambios antes de modificar reglas reales del sistema.
-          </p>
+          <strong>Motor de precios del backend</strong>
+          <div>
+            <button mat-stroked-button type="button" [disabled]="busy() || !scenario()" (click)="setScenario(false)">Configuración vigente</button>
+            <button mat-stroked-button type="button" [disabled]="busy() || scenario()" (click)="setScenario(true)">Escenario hipotético</button>
+          </div>
+          <p>{{ scenario() ? 'Los factores opcionales solo afectan esta simulación. No se guarda ninguna modificación.' : 'Se aplican las tarifas, políticas, geografía y System Settings vigentes.' }}</p>
+          <p>El backend estima distancia en línea geodésica entre paradas y duración mediante la velocidad configurada. No es una ruta de navegación ni una liquidación final.</p>
         </section>
-
-        <app-dynamic-form
-          [config]="formConfig()"
-          [saving]="false"
-          [error]="formError()"
-          (submitted)="simulate($event)"
-          (cancelled)="clearResult()"
-        />
-
-        @if (selectedPolicy(); as policy) {
-          <section class="price-policy-simulator-page__policy">
-            <span>Política seleccionada</span>
-            <strong>{{ policy.name }}</strong>
-            <small>
-              Alcance {{ policy.scopeType }} · prioridad {{ policy.priority }}
-              · {{ policy.active ? 'activa' : 'inactiva' }}
-            </small>
-          </section>
-        }
-
-        @if (result(); as simulated) {
+        @if (catalogError(); as error) {
+          <p class="price-policy-simulator-page__error" role="alert">{{ error }}</p>
+          <button mat-stroked-button type="button" (click)="loadCatalogs()">Reintentar</button>
+        } @else if (formConfig(); as config) {
+          <app-dynamic-form [config]="config" [saving]="busy()" [error]="formError()" debugScope="price-policies:preview" (submitted)="simulate($event)" (cancelled)="clearResult()" />
+        } @else { <p>Cargando catálogos...</p> }
+        @if (result(); as quote) {
           <section class="price-policy-simulator-page__result">
-            <article class="price-policy-simulator-page__total">
-              <span>Precio final estimado</span>
-              <strong>{{ simulated.total }} CUP</strong>
-            </article>
-
-            <article>
-              <span>Subtotal antes de multiplicadores</span>
-              <strong>{{ simulated.subtotal }} CUP</strong>
-            </article>
-
-            <article>
-              <span>Total sin extras</span>
-              <strong>{{ simulated.totalNoExtras }} CUP</strong>
-            </article>
-
-            <article>
-              <span>Multiplicador final</span>
-              <strong>{{ simulated.finalMultiplier }}</strong>
-            </article>
+            <article class="price-policy-simulator-page__total"><span>Último cálculo · precio estimado del pasajero</span><strong>{{ quote.totalEstimated }} {{ quote.currency }}</strong></article>
+            <article><span>Subtotal</span><strong>{{ quote.breakdown.subtotal }} {{ quote.currency }}</strong></article>
+            <article><span>Distancia / duración</span><strong>{{ quote.breakdown.distance_km_est }} km / {{ quote.breakdown.duration_min_est }} min</strong></article>
+            <article><span>Multiplicador final</span><strong>{{ quote.breakdown.applied_multipliers['final_multiplier'] }}</strong></article>
           </section>
-
           <section class="price-policy-simulator-page__breakdown">
             <article>
-              <h3>Detalle del cálculo</h3>
-
+              <h3>Contexto efectivo</h3>
               <dl>
-                <div>
-                  <dt>Tarifa base aplicada</dt>
-                  <dd>{{ simulated.base }} CUP</dd>
-                </div>
-
-                <div>
-                  <dt>Importe por distancia</dt>
-                  <dd>{{ simulated.distanceAmount }} CUP</dd>
-                </div>
-
-                <div>
-                  <dt>Importe por tiempo</dt>
-                  <dd>{{ simulated.timeAmount }} CUP</dd>
-                </div>
-
-                <div>
-                  <dt>Tarifa mínima aplicada</dt>
-                  <dd>{{ simulated.minimumFareApplied ? 'Sí' : 'No' }}</dd>
-                </div>
-
-                <div>
-                  <dt>Tope máximo aplicado</dt>
-                  <dd>{{ simulated.capApplied ? 'Sí' : 'No' }}</dd>
-                </div>
-
-                <div>
-                  <dt>Tope configurado</dt>
-                  <dd>{{ simulated.cap ?? '—' }}</dd>
-                </div>
+                <div><dt>Vehículo</dt><dd>{{ quote.breakdown.vehicle_type_name }}</dd></div>
+                <div><dt>Clase</dt><dd>{{ quote.breakdown.service_class_name }}</dd></div>
+                <div><dt>Ciudad</dt><dd>{{ quote.breakdown.city_id ?? 'Sin ciudad' }}</dd></div>
+                <div><dt>Zona</dt><dd>{{ quote.breakdown.zone_id ?? 'Sin zona' }}</dd></div>
+                <div><dt>Zona horaria</dt><dd>{{ quote.breakdown.timezone_used ?? '—' }}</dd></div>
+                <div><dt>Combustible</dt><dd>{{ quote.breakdown.pricing_context?.fuelPrice ?? '—' }}</dd></div>
+                <div><dt>Velocidad</dt><dd>{{ quote.breakdown.pricing_context?.estimatedSpeedKmph ?? '—' }} km/h</dd></div>
               </dl>
             </article>
-
             <article>
-              <h3>Multiplicadores</h3>
-
+              <h3>Desglose</h3>
               <dl>
-                <div>
-                  <dt>Política</dt>
-                  <dd>{{ simulated.policyMultiplier }}</dd>
-                </div>
-
-                <div>
-                  <dt>Combustible</dt>
-                  <dd>{{ simulated.fuelMultiplier }}</dd>
-                </div>
-
-                <div>
-                  <dt>Demanda</dt>
-                  <dd>{{ simulated.demandMultiplier }}</dd>
-                </div>
-
-                <div>
-                  <dt>Horario</dt>
-                  <dd>{{ simulated.hourMultiplier }}</dd>
-                </div>
+                <div><dt>Base</dt><dd>{{ quote.breakdown.base_fare }} {{ quote.currency }}</dd></div>
+                <div><dt>Distancia</dt><dd>{{ quote.breakdown.pricing_breakdown?.distanceAmount ?? '—' }} {{ quote.currency }}</dd></div>
+                <div><dt>Tiempo</dt><dd>{{ quote.breakdown.pricing_breakdown?.timeAmount ?? '—' }} {{ quote.currency }}</dd></div>
+                <div><dt>Reserva</dt><dd>{{ quote.breakdown.booking_fee ?? 0 }} {{ quote.currency }}</dd></div>
+                <div><dt>Recargo fijo</dt><dd>{{ quote.breakdown.fixed_surcharge ?? 0 }} {{ quote.currency }}</dd></div>
+                <div><dt>Nocturno</dt><dd>{{ quote.breakdown.night_surcharge ?? 0 }} {{ quote.currency }}</dd></div>
+                <div><dt>Extras hipotéticos</dt><dd>{{ quote.breakdown.extra_fees_total ?? 0 }} {{ quote.currency }}</dd></div>
+                <div><dt>Mínimo aplicado</dt><dd>{{ quote.breakdown.pricing_breakdown?.minimumFareApplied ? 'Sí' : 'No' }}</dd></div>
+                <div><dt>Tope aplicado</dt><dd>{{ quote.breakdown.pricing_breakdown?.capApplied ? 'Sí' : 'No' }}</dd></div>
               </dl>
             </article>
           </section>
-
-          <section class="price-policy-simulator-page__raw">
-            <h3>Rate card generado</h3>
-            <pre>{{ stringify(simulated.rateCard) }}</pre>
+          <section class="price-policy-simulator-page__policy">
+            <strong>Políticas aplicadas por el backend</strong>
+            @for (id of appliedIds(); track id) { <p>{{ policyName(id) }}</p> }
+            <small>Ámbito: {{ quote.breakdown.rate_card?.scopeType ?? '—' }}</small>
           </section>
-        } @else {
-          <section class="price-policy-simulator-page__empty">
-            <strong>Aún no hay simulación</strong>
-            <p>
-              Completa los valores del formulario y pulsa “Simular precio” para
-              ver el resultado.
-            </p>
-          </section>
+          @if (quote.settlementPreview; as settlement) {
+            <section class="price-policy-simulator-page__result">
+              <article><span>Comisión estimada</span><strong>{{ settlement.amount }} {{ settlement.currency }}</strong></article>
+              <article><span>Neto estimado del conductor</span><strong>{{ settlement.net }} {{ settlement.currency }}</strong></article>
+              <article><span>Porcentaje / fijo</span><strong>{{ settlement.percent }} % / {{ settlement.fixed }} {{ settlement.currency }}</strong></article>
+            </section>
+            <p>Liquidación orientativa según las comisiones vigentes; no genera movimientos.</p>
+          }
+          <section class="price-policy-simulator-page__raw"><h3>Desglose técnico devuelto por el servidor</h3><pre>{{ stringify(quote.breakdown) }}</pre></section>
         }
       </section>
     </app-entity-page-card>
@@ -353,56 +264,73 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PricePolicySimulatorPage {
-  readonly store = inject(PricePoliciesStore);
-
+  private readonly http = inject(PricePoliciesHttp);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly catalogs = signal<PreviewCatalogs | null>(null);
+  readonly catalogError = signal<string | null>(null);
   readonly formError = signal<string | null>(null);
-  readonly selectedPolicy = signal<PricePolicy | null>(null);
-  readonly result = signal<PricePolicySimulatorResult | null>(null);
-
-  readonly formConfig = computed(() =>
-    buildPricePolicySimulatorFormConfig(this.store.policies()),
-  );
-
-  private readonly enterPageEffect = effect(() => {
-    this.store.enterPoliciesList();
+  readonly scenario = signal(false);
+  readonly busy = signal(false);
+  readonly result = signal<PricePreviewResult | null>(null);
+  readonly formConfig = computed(() => {
+    const catalog = this.catalogs();
+    return catalog ? buildPricePolicySimulatorFormConfig(catalog, this.scenario()) : null;
   });
+  readonly appliedIds = computed(() => {
+    const card = this.result()?.breakdown.rate_card;
+    return card?.policyIds ?? (card?.policyId ? [card.policyId] : []);
+  });
+  constructor() { this.loadCatalogs(); }
 
-  simulate(value: DynamicFormValue): void {
-    this.formError.set(null);
-
-    const policyId = readSimulatorPolicyId(value);
-
-    if (!policyId) {
-      this.formError.set('Selecciona una política para simular.');
-      this.result.set(null);
-      this.selectedPolicy.set(null);
-      return;
-    }
-
-    const policy =
-      this.store.policies().find((item) => item.id === policyId) ?? null;
-
-    if (!policy) {
-      this.formError.set('No se encontró la política seleccionada.');
-      this.result.set(null);
-      this.selectedPolicy.set(null);
-      return;
-    }
-
-    const input = mapPricePolicySimulatorFormToInput(value, policy);
-    const simulated = simulatePricePolicyQuote(input);
-
-    this.selectedPolicy.set(policy);
-    this.result.set(simulated);
+  /** Catalog loading is independent of the table and its pagination. */
+  loadCatalogs(): void {
+    this.catalogError.set(null);
+    this.http.getPreviewCatalogs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: catalog => this.catalogs.set(catalog),
+      error: () => this.catalogError.set('No se pudieron cargar los catálogos de simulación.'),
+    });
+  }
+  setScenario(value: boolean): void {
+    if (this.busy()) return;
+    this.scenario.set(value);
+    this.clearResult();
   }
 
+  /** No local fare fallback: a failed server request cannot appear as a real quote. */
+  simulate(value: DynamicFormValue): void {
+    if (this.busy()) return;
+    this.clearResult();
+    try {
+      const scenario = this.scenario();
+      const payload = scenario ? mapPriceScenarioRequest(value) : mapPricePreviewRequest(value);
+      this.busy.set(true);
+      developmentLog('price-policies', 'preview.request', { scenario });
+      this.http.preview(payload, scenario).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.busy.set(false))).subscribe({
+        next: quote => {
+          if (!quote || !Number.isFinite(quote.totalEstimated) || !quote.currency || !quote.breakdown) {
+            this.formError.set('El servidor devolvió una estimación incompleta.');
+            return;
+          }
+          this.result.set(quote);
+          developmentLog('price-policies', 'preview.success');
+        },
+        error: (error: unknown) => {
+          developmentLog('price-policies', 'preview.failed', { status: error instanceof HttpErrorResponse ? error.status : null }, true);
+          const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
+          const message = body && typeof body === 'object' && 'message' in body ? body.message : null;
+          this.formError.set(typeof message === 'string' ? message : Array.isArray(message) ? message.filter((part): part is string => typeof part === 'string').join(' ') : 'No se pudo calcular la estimación en el backend.');
+        },
+      });
+    } catch (error) {
+      this.busy.set(false);
+      this.formError.set(error instanceof Error ? error.message : 'Revisa los datos de simulación.');
+    }
+  }
   clearResult(): void {
+    if (this.busy()) return;
     this.formError.set(null);
     this.result.set(null);
-    this.selectedPolicy.set(null);
   }
-
-  stringify(value: Record<string, unknown>): string {
-    return JSON.stringify(value, null, 2);
-  }
+  policyName(id: string): string { return this.catalogs()?.policies.find(policy => policy.id === id)?.name ?? id; }
+  stringify(value: unknown): string { return JSON.stringify(value, null, 2); }
 }
