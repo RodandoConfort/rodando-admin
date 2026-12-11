@@ -73,7 +73,13 @@ export class PricePoliciesHttp {
   private allPages<T>(path: string, filters: QueryParams): Observable<T[]> {
     const load = (page: number) => this.api.getPaginated<T>(path, { params: { ...filters, page, limit: 100 } });
     return load(1).pipe(
-      expand(response => response.meta.hasNext && response.meta.nextPage !== null && response.meta.nextPage > response.meta.page ? load(response.meta.nextPage) : EMPTY),
+      expand(({ meta }) => {
+        const nextPage = meta.nextPage;
+        // Pagination metadata may omit nextPage or return null on the last page.
+        return meta.hasNext && typeof nextPage === 'number' && Number.isInteger(nextPage) && nextPage > meta.page
+          ? load(nextPage)
+          : EMPTY;
+      }),
       reduce((items, response) => items.concat(response.items), [] as T[]),
     );
   }
