@@ -1,3 +1,4 @@
+import { nullableIsoInstant } from '../../../../shared/form/fields/datetime-field/datetime.utils';
 import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 
 import {
@@ -48,6 +49,9 @@ export function mapPricePolicyFormToCreatePayload(
   const priority = readNumber(value, 'priority', 100);
   if (!name || name.length > 140 || !Number.isInteger(priority) || priority < 0 || priority > 100000) throw new Error('Nombre o prioridad no válidos.');
   if (scopeType === PricePolicyScopeType.CITY && !cityId || scopeType === PricePolicyScopeType.ZONE && !zoneId) throw new Error('Selecciona el destino del ámbito.');
+  const effectiveFrom = nullableIsoInstant(value['effectiveFrom']);
+  const effectiveTo = nullableIsoInstant(value['effectiveTo']);
+  if (effectiveFrom && effectiveTo && Date.parse(effectiveFrom) > Date.parse(effectiveTo)) throw new Error('La fecha final debe ser igual o posterior a la inicial.');
   const composition = readComposition(value);
   const price = parseJsonObject<PricePolicyPrice>(readString(value, 'priceJson'), 'El precio debe ser un JSON válido.');
   if ('combination_mode' in price || 'factor_unit' in price) throw new Error('Utiliza los controles de composición, no los metadatos JSON.');
@@ -59,8 +63,8 @@ export function mapPricePolicyFormToCreatePayload(
     zoneId: scopeType === PricePolicyScopeType.ZONE ? zoneId : null,
     active: readBoolean(value, 'active', true),
     priority,
-    effectiveFrom: normalizeNullableText(value['effectiveFrom']),
-    effectiveTo: normalizeNullableText(value['effectiveTo']),
+    effectiveFrom,
+    effectiveTo,
     timezone: readString(value, 'timezone', 'America/Havana').trim() || 'UTC',
     conditions: parseJsonObject<PricePolicyConditions>(
       readString(value, 'conditionsJson', '{}'),

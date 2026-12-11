@@ -53,4 +53,21 @@ describe('Price policy integration contracts', () => {
     expect(() => mapPriceScenarioRequest({ ...route, combinationMode: 'EXCLUSIVE' })).toThrow();
     expect(mapPriceScenarioRequest({ ...route, combinationMode: 'EXCLUSIVE', policyId: 'policy' }).policyOverride).toEqual({ policyId: 'policy', composition: { combinationMode: 'EXCLUSIVE' } });
   });
+  it('uses selected map points instead of manual or stale coordinates', () => {
+    const selected = { pickup: {lat:23.1,lng:-82.3}, destination: {lat:23.2,lng:-82.4}, stops:[{lat:23.15,lng:-82.35}] };
+    expect(mapPricePreviewRequest({ ...route, pickupLat: 0 }, selected)).toEqual({
+      vehicleCategoryId:'category', serviceClassId:'service', pickup:selected.pickup, stops:[...selected.stops, selected.destination],
+    });
+    expect(() => mapPricePreviewRequest(route, { ...selected, destination: null })).toThrow();
+    expect(mapPriceScenarioRequest({ ...route, at: null }, selected).at).toBeUndefined();
+  });
+  it('preserves persisted validity instants and rejects reversed validity', () => {
+    const policy = { ...existing, effectiveFrom:'2027-01-01T05:30:12.321Z', effectiveTo:'2027-01-02T05:30:12.321Z' };
+    const draft = mapPricePolicyToFormValue(policy)!;
+    const payload = mapPricePolicyFormToUpdatePayload({ ...draft, name:'Updated' }, policy);
+    expect(payload.effectiveFrom).toBe(policy.effectiveFrom);
+    expect(payload.effectiveTo).toBe(policy.effectiveTo);
+    expect(() => mapPricePolicyFormToUpdatePayload({ ...draft, effectiveTo:'2026-12-31T00:00:00Z' }, policy)).toThrow();
+    expect(mapPricePolicyFormToUpdatePayload({ ...draft, effectiveTo:null }, policy).effectiveTo).toBeNull();
+  });
 });

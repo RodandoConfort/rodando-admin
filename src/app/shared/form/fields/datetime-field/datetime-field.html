@@ -1,0 +1,28 @@
+<section class="datetime-field">
+  <mat-form-field appearance="outline">
+    <mat-label>{{ field().label }}</mat-label>
+    <input matInput readonly [matDatepicker]="picker" [value]="date()" [disabled]="locked()"
+      (click)="!locked() && picker.open()" (dateChange)="selectDate($event.value)" />
+    <mat-datepicker-toggle matIconSuffix [for]="picker" [disabled]="locked()" />
+    <mat-datepicker #picker [disabled]="locked()" />
+    @if (field().clearable && date() && !locked()) {
+      <button mat-icon-button matIconSuffix type="button" aria-label="Limpiar fecha y hora" (click)="clear()">
+        <mat-icon>close</mat-icon>
+      </button>
+    }
+  </mat-form-field>
+  <mat-form-field appearance="outline">
+    <mat-label>Hora</mat-label>
+    <mat-select [value]="hour()" [disabled]="locked() || !date()" (selectionChange)="selectHour($event.value)">
+      @for (item of hours; track item) { <mat-option [value]="item">{{ twoDigits(item) }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline">
+    <mat-label>Minuto</mat-label>
+    <mat-select [value]="minute()" [disabled]="locked() || !date()" (selectionChange)="selectMinute($event.value)">
+      @for (item of minutes; track item) { <mat-option [value]="item">{{ twoDigits(item) }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <small class="datetime-field__hint">Zona horaria: {{ zone() }}. {{ field().hint ?? '' }} En horas repetidas se usa la primera ocurrencia, salvo un instante existente sin cambios.</small>
+  @if (error(); as message) { <p role="alert" class="datetime-field__error">{{ message }}</p> }
+</section>

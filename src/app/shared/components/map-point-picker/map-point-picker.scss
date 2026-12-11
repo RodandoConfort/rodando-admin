@@ -1,0 +1,14 @@
+.map-point-picker { display:grid; gap:.75rem; padding:1rem; border:1px solid var(--app-border); border-radius:var(--radius-lg); background:var(--app-surface); color:var(--app-text); }
+.map-point-picker h3, .map-point-picker p { margin:0; }
+.map-point-picker small, .map-point-picker p { color:var(--app-text-muted); }
+.map-point-picker a { color:var(--app-primary); }
+.map-point-picker__actions, .map-point-picker__manual { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+.map-point-picker__actions button[aria-pressed="true"] { background:color-mix(in srgb,var(--app-primary) 15%,var(--app-surface)); border-color:var(--app-primary); }
+.map-point-picker__map { height:clamp(280px,45vh,500px); width:100%; border-radius:var(--radius-lg); isolation:isolate; background:var(--app-surface-2); }
+.map-point-picker__points { display:grid; gap:.4rem; }
+.map-point-picker__point { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; border-bottom:1px solid var(--app-border); padding:.45rem 0; }
+.map-point-picker__point div { flex:1; min-width:145px; display:grid; gap:.2rem; }
+.map-point-picker__point span { font-size:.85rem; color:var(--app-text-muted); overflow-wrap:anywhere; }
+.map-point-picker__manual mat-form-field { flex:1; min-width:130px; }
+.map-point-picker details summary { cursor:pointer; font-weight:650; padding:.3rem 0; }
+.map-point-picker__notice { color:var(--app-danger) !important; }

@@ -1,3 +1,5 @@
+import { MapPointPicker } from '../../../../shared/components/map-point-picker/map-point-picker';
+import type { MapRouteSelection } from '../../../../shared/components/map-point-picker/map-point-picker.models';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,7 +18,7 @@ import type { PreviewCatalogs, PricePreviewResult } from '../data-access/price-p
 @Component({
   selector: 'app-price-policy-simulator-page',
   standalone: true,
-  imports: [EntityPageCard, DynamicForm, PricePoliciesSegments, MatButtonModule],
+  imports: [EntityPageCard, DynamicForm, PricePoliciesSegments, MatButtonModule, MapPointPicker],
   template: `
     <app-entity-page-card title="Simulador de precios" subtitle="Consulta el motor real de precios sin crear viajes ni guardar cambios." icon="calculate">
       <app-price-policies-segments />
@@ -34,6 +36,7 @@ import type { PreviewCatalogs, PricePreviewResult } from '../data-access/price-p
           <p class="price-policy-simulator-page__error" role="alert">{{ error }}</p>
           <button mat-stroked-button type="button" (click)="loadCatalogs()">Reintentar</button>
         } @else if (formConfig(); as config) {
+          <app-map-point-picker [value]="routeSelection()" [disabled]="busy()" (valueChange)="onRouteChange($event)" />
           <app-dynamic-form [config]="config" [saving]="busy()" [error]="formError()" debugScope="price-policies:preview" (submitted)="simulate($event)" (cancelled)="clearResult()" />
         } @else { <p>Cargando catálogos...</p> }
         @if (result(); as quote) {
@@ -270,6 +273,8 @@ export class PricePolicySimulatorPage {
   readonly catalogError = signal<string | null>(null);
   readonly formError = signal<string | null>(null);
   readonly scenario = signal(false);
+  /** Shared by both simulator modes; switching modes never invents or drops map points. */
+  readonly routeSelection = signal<MapRouteSelection>({ pickup: null, destination: null, stops: [] });
   readonly busy = signal(false);
   readonly result = signal<PricePreviewResult | null>(null);
   readonly formConfig = computed(() => {
@@ -296,13 +301,21 @@ export class PricePolicySimulatorPage {
     this.clearResult();
   }
 
+  /** Changing the route invalidates the previous result. */
+  onRouteChange(route: MapRouteSelection): void {
+    if (this.busy()) return;
+    this.routeSelection.set(route);
+    this.clearResult();
+  }
+
   /** No local fare fallback: a failed server request cannot appear as a real quote. */
   simulate(value: DynamicFormValue): void {
     if (this.busy()) return;
     this.clearResult();
     try {
       const scenario = this.scenario();
-      const payload = scenario ? mapPriceScenarioRequest(value) : mapPricePreviewRequest(value);
+      const route = this.routeSelection();
+      const payload = scenario ? mapPriceScenarioRequest(value, route) : mapPricePreviewRequest(value, route);
       this.busy.set(true);
       developmentLog('price-policies', 'preview.request', { scenario });
       this.http.preview(payload, scenario).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.busy.set(false))).subscribe({

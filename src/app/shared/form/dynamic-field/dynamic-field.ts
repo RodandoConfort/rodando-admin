@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { FormControl, FormGroup } from '@angular/forms';
 
 import { CheckboxField } from '../fields/checkbox-field/checkbox-field';
+import { DatetimeField } from '../fields/datetime-field/datetime-field';
 import { DateField } from '../fields/date-field/date-field';
 import { FileField } from '../fields/file-field/file-field';
 import { ImageField } from '../fields/image-field/image-field';
@@ -20,6 +21,7 @@ import { DynamicFieldConfig } from '../form.types';
     CheckboxField,
     TextareaField,
     DateField,
+    DatetimeField,
     FileField,
     ImageField,
   ],

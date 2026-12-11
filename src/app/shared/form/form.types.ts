@@ -9,6 +9,7 @@ export type DynamicFieldType =
   | 'checkbox'
   | 'textarea'
   | 'date'
+  | 'datetime'
   | 'file'
   | 'image';
 
@@ -30,6 +31,8 @@ export interface DynamicFieldConfig<TValue = unknown> {
   readonly?: boolean;
   /** Optional explicit clear action for nullable date controls. */
   clearable?: boolean;
+  /** IANA zone used only by datetime controls; stored values remain ISO instants. */
+  timeZone?: string;
   validators?: readonly ValidatorFn[];
 
   prefixIcon?: string;

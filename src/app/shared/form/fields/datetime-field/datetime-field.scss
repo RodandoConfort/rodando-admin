@@ -1,0 +1,14 @@
+.datetime-field {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(64px, 1fr) minmax(64px, 1fr);
+  column-gap: .65rem;
+  align-items: start;
+}
+.datetime-field mat-form-field { min-width: 0; width: 100%; }
+.datetime-field__hint, .datetime-field__error { grid-column: 1 / -1; margin: 0; font-size: .82rem; }
+.datetime-field__hint { color: var(--app-text-muted); }
+.datetime-field__error { color: var(--app-danger); }
+@media (max-width: 540px) {
+  .datetime-field { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .datetime-field mat-form-field:first-child { grid-column: 1 / -1; }
+}
