@@ -38,7 +38,9 @@ export class ImageField {
 
   readonly errorMessage = computed(() => getControlError(this.field(), this.control()));
 
+  /** Disabled/readonly image fields keep the existing preview and cannot be edited. */
   onFileSelected(event: Event): void {
+    if (this.field().disabled || this.field().readonly || this.control().disabled) return;
     const inputElement = event.target as HTMLInputElement;
     const file = inputElement.files?.[0];
 
@@ -53,7 +55,9 @@ export class ImageField {
     this.previewUrl.set(URL.createObjectURL(file));
   }
 
+  /** Do not clear historical images when upload is disabled. */
   clear(): void {
+    if (this.field().disabled || this.field().readonly || this.control().disabled) return;
     this.control().setValue(null);
     this.control().markAsDirty();
     this.control().markAsTouched();

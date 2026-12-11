@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BackgroundCheckStatus, DriverStatus } from '../data-access/drivers.models';
+import { calendarDay } from '../config/driver-profile-form.utils';
 import { EntityPageCard } from '../../../shared/components/entity-page-card/entity-page-card';
 import { PageLoader } from '../../../shared/feedback/page-loader/page-loader';
 import { DriversStore } from '../data-access/drivers.store';
@@ -91,9 +92,7 @@ function getDriverStatusLabel(status: DriverStatus): string {
               <span>Vencimiento de licencia</span>
               <strong>
                 {{
-                  item.driverLicenseExpirationDate
-                    ? (item.driverLicenseExpirationDate | date: 'dd/MM/yyyy')
-                    : '—'
+                  calendarDateLabel(item.driverLicenseExpirationDate)
                 }}
               </strong>
             </article>
@@ -114,7 +113,7 @@ function getDriverStatusLabel(status: DriverStatus): string {
               <span>Fecha chequeo interno</span>
               <strong>
                 {{
-                  item.backgroundCheckDate ? (item.backgroundCheckDate | date: 'dd/MM/yyyy') : '—'
+                  calendarDateLabel(item.backgroundCheckDate)
                 }}
               </strong>
             </article>
@@ -122,7 +121,7 @@ function getDriverStatusLabel(status: DriverStatus): string {
             <article class="driver-detail-page__card">
               <span>Prioridad pagada hasta</span>
               <strong>
-                {{ item.paidPriorityUntil ? (item.paidPriorityUntil | date: 'dd/MM/yyyy') : '—' }}
+                {{ calendarDateLabel(item.paidPriorityUntil) }}
               </strong>
             </article>
 
@@ -357,6 +356,12 @@ export class DriverDetailPage {
 
     this.store.loadDriverDetail(id);
   });
+
+  /** Display the API calendar date without converting it across time zones. */
+  calendarDateLabel(value: string | null | undefined): string {
+    const day = calendarDay(value);
+    return day ? day.split('-').reverse().join('/') : '—';
+  }
 
   backgroundCheckLabel(status: BackgroundCheckStatus): string {
     return getBackgroundCheckLabel(status);

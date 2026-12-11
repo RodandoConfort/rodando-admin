@@ -1,7 +1,28 @@
 import { Validators } from '@angular/forms';
 
 import { DynamicFormConfig } from '../../../shared/form/form.types';
+import { validateDriverProfileForm, DRIVER_PROFILE_FORM_ERRORS } from './driver-profile-form.validators';
 import { SelectOption } from '../data-access/drivers.models';
+
+/** Explicit recovery lookup by phone; the administrator confirms the returned identity. */
+export const RECOVER_DRIVER_USER_FORM_CONFIG: DynamicFormConfig = {
+  columns: 1,
+  submitLabel: 'Buscar usuario existente',
+  submitLoadingLabel: 'Buscando...',
+  submitIcon: 'search',
+  showCancel: false,
+  disableSubmitWhenInvalid: true,
+  fields: [
+    {
+      key: 'phoneNumber',
+      label: 'Teléfono del usuario existente',
+      type: 'text',
+      prefixText: '+53',
+      placeholder: '50000000',
+      validators: [Validators.required, Validators.minLength(8), Validators.maxLength(20)],
+    },
+  ],
+};
 
 export const CREATE_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
   columns: 2,
@@ -10,6 +31,8 @@ export const CREATE_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
   submitIcon: 'arrow_forward',
   showCancel: false,
   disableSubmitWhenInvalid: true,
+  formValidators: [validateDriverProfileForm],
+  formErrorMessages: DRIVER_PROFILE_FORM_ERRORS,
 
   groups: [
     {
@@ -60,7 +83,8 @@ export const CREATE_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       label: 'Foto de la licencia',
       type: 'image',
       group: 'license',
-      hint: 'Sube una foto clara de la licencia del conductor.',
+      disabled: true,
+      hint: 'Carga de fotografías temporalmente deshabilitada. Se conserva la imagen registrada.',
       accept: 'image/png,image/jpeg,image/webp',
     },
 
@@ -89,6 +113,7 @@ export const CREATE_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       key: 'backgroundCheckDate',
       label: 'Fecha del background check',
       type: 'date',
+      hint: 'En edición, dejar vacío conserva la fecha registrada.',
       group: 'verification',
     },
     {
@@ -96,7 +121,7 @@ export const CREATE_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       label: 'Conductor aprobado',
       type: 'checkbox',
       group: 'verification',
-      hint: 'Marca esta opción si el conductor ya está aprobado internamente.',
+      hint: 'Para operar se requiere estado Activo y aprobación. Puedes aprobar y mantener pendiente de documentos.',
       defaultValue: false,
     },
 
@@ -133,6 +158,7 @@ export const CREATE_DRIVER_PROFILE_FORM_CONFIG: DynamicFormConfig = {
       key: 'paidPriorityUntil',
       label: 'Prioridad pagada hasta',
       type: 'date',
+      hint: 'Vence a las 00:00 UTC de la fecha seleccionada. En edición, vaciar retira la prioridad.',
       group: 'status',
     },
 

@@ -11,6 +11,11 @@
     (keydown)="$event.preventDefault()"
   />
 
+  @if (field().clearable && !field().disabled && !field().readonly && !control().disabled) {
+    <button mat-icon-button matIconSuffix type="button" aria-label="Limpiar fecha" (click)="clearDate($event)">
+      <mat-icon>close</mat-icon>
+    </button>
+  }
   <mat-datepicker-toggle matIconSuffix [for]="picker" />
   <mat-datepicker #picker />
 

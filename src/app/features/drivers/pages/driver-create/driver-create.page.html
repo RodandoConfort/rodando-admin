@@ -8,6 +8,7 @@
   <section class="driver-create-page">
     <mat-stepper
       class="driver-create-page__stepper"
+      [linear]="true"
       [selectedIndex]="store.currentStepIndex()"
       (selectedIndexChange)="onStepChange($event)"
     >
@@ -18,18 +19,57 @@
           <div class="driver-create-page__step-copy">
             <h3>Crear usuario conductor</h3>
             <p>
-              Este primer paso crea el usuario base que luego se asociará al
-              perfil del conductor.
+              Crea la cuenta base o recupera una cuenta de conductor existente sin perfil.
+              Si abandonas el proceso después de crear el usuario, podrás recuperarlo por teléfono.
             </p>
           </div>
 
-          <app-dynamic-form
-            [config]="userFormConfig"
-            [initialValue]="store.userDraft()"
-            [saving]="store.savingUser()"
-            [error]="store.onboardingError()"
-            (submitted)="submitUserStep($event)"
-          />
+          @if (!store.createdUser()) {
+            <div class="driver-create-page__secondary-actions">
+              <button mat-stroked-button type="button" [disabled]="store.onboardingBusy()" (click)="toggleRecoveryMode()">
+                {{ recoveryMode() ? 'Crear usuario nuevo' : 'Recuperar alta interrumpida' }}
+              </button>
+            </div>
+          }
+
+          @if (recoveryMode() && !store.createdUser()) {
+            <app-dynamic-form
+              [config]="recoveryFormConfig"
+              [saving]="store.recoveringUser()"
+              [error]="store.recoveryError()"
+              (submitted)="store.lookupRecoveryUser($event)"
+            />
+            @if (store.recoveryCandidate(); as candidate) {
+              <article class="driver-create-page__summary-card">
+                <header class="driver-create-page__summary-header">
+                  <h4>Confirma la cuenta existente</h4>
+                </header>
+                <div class="driver-create-page__summary-grid">
+                  <div class="driver-create-page__summary-item"><span>Nombre</span><strong>{{ candidate.name }}</strong></div>
+                  <div class="driver-create-page__summary-item"><span>Teléfono</span><strong>{{ candidate.phoneNumber }}</strong></div>
+                  <button mat-flat-button type="button" [disabled]="store.onboardingBusy()" (click)="store.confirmRecovery()">
+                    Continuar con este usuario
+                  </button>
+                </div>
+              </article>
+            }
+          } @else {
+            @if (store.createdUser()) {
+              <div class="driver-create-page__step-copy">
+                <p>La cuenta ya existe. Puedes corregir nombre o teléfono; la contraseña no se modifica en este asistente.</p>
+              </div>
+              <button mat-stroked-button type="button" [disabled]="store.onboardingBusy()" (click)="goToStep(1)">
+                Continuar sin modificar usuario
+              </button>
+            }
+            <app-dynamic-form
+              [config]="userFormConfig()"
+              [initialValue]="store.userDraft()"
+              [saving]="store.savingUser()"
+              [error]="store.onboardingError()"
+              (submitted)="submitUserStep($event)"
+            />
+          }
         </div>
       </mat-step>
 
@@ -48,6 +88,8 @@
           <app-dynamic-form
             [config]="driverProfileFormConfig"
             [initialValue]="store.driverProfileDraft()"
+            [saving]="store.onboardingBusy()"
+            [error]="store.onboardingError()"
             (submitted)="submitDriverProfileStep($event)"
           />
 
@@ -55,6 +97,7 @@
             <button
               mat-stroked-button
               type="button"
+              [disabled]="store.onboardingBusy()"
               (click)="goPreviousStep()"
             >
               <mat-icon>arrow_back</mat-icon>
@@ -79,6 +122,7 @@
           <app-dynamic-form
             [config]="vehicleFormConfig()"
             [initialValue]="store.vehicleDraft()"
+            [saving]="store.onboardingBusy() || store.catalogsLoading()"
             [error]="store.catalogsError()"
             (submitted)="submitVehicleStep($event)"
           />
@@ -87,6 +131,7 @@
             <button
               mat-stroked-button
               type="button"
+              [disabled]="store.onboardingBusy()"
               (click)="goPreviousStep()"
             >
               <mat-icon>arrow_back</mat-icon>
@@ -137,6 +182,7 @@
             <button
               mat-stroked-button
               type="button"
+              [disabled]="store.onboardingBusy()"
               (click)="goToStep(0)"
             >
               Editar usuario
@@ -145,6 +191,7 @@
             <button
               mat-stroked-button
               type="button"
+              [disabled]="store.onboardingBusy()"
               (click)="goToStep(1)"
             >
               Editar conductor
@@ -153,6 +200,7 @@
             <button
               mat-stroked-button
               type="button"
+              [disabled]="store.onboardingBusy()"
               (click)="goToStep(2)"
             >
               Editar vehículo
@@ -162,7 +210,7 @@
               mat-flat-button
               type="button"
               class="driver-create-page__finish-button"
-              [disabled]="!store.canFinishOnboarding() || store.savingOnboarding()"
+              [disabled]="!store.canFinishOnboarding() || store.onboardingBusy() || !!store.createdDriverProfile()"
               (click)="finishOnboarding()"
             >
               <mat-icon>task_alt</mat-icon>

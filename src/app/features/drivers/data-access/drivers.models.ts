@@ -56,6 +56,14 @@ export interface CreateDriverProfilePayload {
   initialVehicle?: CreateVehicleOnboardingPayload;
 }
 
+/** Minimal server-confirmed account identity used in driver onboarding. */
+export interface OnboardingUser {
+  id: string;
+  name: string;
+  phoneNumber?: string | null;
+  profilePictureUrl?: string | null;
+}
+
 export interface UpdateDriverProfilePayload {
   driverLicenseNumber?: string;
   driverLicenseExpirationDate?: string;
@@ -65,13 +73,14 @@ export interface UpdateDriverProfilePayload {
   isApproved?: boolean;
   emergencyContactInfo?: EmergencyContactPayload;
   driverStatus?: DriverStatus;
-  paidPriorityUntil?: string;
+  /** Omit to preserve; null explicitly revokes paid priority. */
+  paidPriorityUntil?: string | null;
 }
 
 export interface DriverProfile {
   id: string;
   userId: string;
-  user?: AdminUser | null;
+  user?: Pick<AdminUser, 'id' | 'name' | 'email' | 'phoneNumber' | 'profilePictureUrl'> | null;
 
   driverLicenseNumber: string;
   driverLicenseExpirationDate: string;

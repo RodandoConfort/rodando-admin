@@ -8,6 +8,7 @@ import {
   CreateDriverProfilePayload,
   DriverProfile,
   DriversQuery,
+  OnboardingUser,
   UpdateDriverProfilePayload,
   VehicleTypeOption,
 } from './drivers.models';
@@ -27,6 +28,14 @@ export class DriversHttp {
 
   getDriverById(id: string) {
     return this.api.getData<DriverProfile>(`${DRIVER_PROFILES_URL}/${id}`);
+  }
+
+  /** Read-only lookup; does not create, reactivate or change an account. */
+  lookupOnboardingUser(phoneNumber: string) {
+    return this.api.postData<OnboardingUser, { phoneNumber: string }>(
+      `${DRIVER_PROFILES_URL}/onboarding/lookup`,
+      { phoneNumber },
+    );
   }
 
   createDriverProfile(payload: CreateDriverProfilePayload) {

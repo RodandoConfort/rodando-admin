@@ -21,7 +21,6 @@ import {
 import { PaginationMeta } from '../../../core/api/pagination.model';
 import { DynamicFormValue } from '../../../shared/form/dynamic-form-builder';
 
-import { AdminUser } from '../../users/data-access/users.models';
 import { UsersHttp } from '../../users/data-access/users.http';
 
 import { DriversHttp } from './drivers.http';
@@ -29,16 +28,20 @@ import {
   BackgroundCheckStatus,
   DriverProfile,
   DriversQuery,
+  OnboardingUser,
   DriverStatus,
   SelectOption,
   UpdateDriverProfilePayload,
 } from './drivers.models';
 
 import {
+  accountDraft,
   mapDriverProfileStepToPayload,
   mapDriverUserFormToCreatePayload,
   mapDriverUserFormToUpdatePayload,
 } from '../config/driver-onboarding.mapper';
+import { normalizeCubanPhone, profileFormIssue } from '../config/driver-profile-form.utils';
+import { DRIVER_PROFILE_FORM_ERRORS } from '../config/driver-profile-form.validators';
 
 interface UpdateDriverCommand {
   id: string;
@@ -68,7 +71,10 @@ interface DriversState {
   currentStepIndex: number;
 
   userDraft: DynamicFormValue | null;
-  createdUser: AdminUser | null;
+  createdUser: OnboardingUser | null;
+  recoveryCandidate: OnboardingUser | null;
+  recoveringUser: boolean;
+  recoveryError: string | null;
 
   driverProfileDraft: DynamicFormValue | null;
   vehicleDraft: DynamicFormValue | null;
@@ -121,6 +127,9 @@ const initialState: DriversState = {
 
   userDraft: null,
   createdUser: null,
+  recoveryCandidate: null,
+  recoveringUser: false,
+  recoveryError: null,
 
   driverProfileDraft: null,
   vehicleDraft: null,
@@ -144,6 +153,8 @@ export const DriversStore = signalStore(
     isEmpty: computed(
       () => !store.loading() && store.items().length === 0,
     ),
+
+    onboardingBusy: computed(() => store.savingUser() || store.recoveringUser() || store.savingOnboarding()),
 
     canGoToDriverProfile: computed(() => !!store.createdUser()),
 
@@ -370,188 +381,98 @@ export const DriversStore = signalStore(
         ),
       );
 
+      /** Create or edit the account, retaining only server-confirmed identity in state. */
       const submitUserStep = rxMethod<DynamicFormValue>(
         pipe(
-          tap(() => {
+          exhaustMap((value) => {
+            if (store.onboardingBusy()) return EMPTY;
+            const phone = normalizeCubanPhone(value['phoneNumber']);
+            if (!phone) {
+              patchState(store, { onboardingError: 'Introduce un teléfono válido.' });
+              return EMPTY;
+            }
             patchState(store, {
               savingUser: true,
               onboardingError: null,
+              recoveryCandidate: null,
+              recoveryError: null,
             });
+            const createdUser = store.createdUser();
+            const request = createdUser
+              ? usersHttp.updateUser(createdUser.id, mapDriverUserFormToUpdatePayload(value))
+              : usersHttp.createUser(mapDriverUserFormToCreatePayload(value));
+            return request.pipe(
+              tapResponse({
+                next: (user) => {
+                  patchState(store, {
+                    userDraft: accountDraft(user),
+                    createdUser: user,
+                    currentStepIndex: 1,
+                  });
+                },
+                error: (error: unknown) => patchState(store, { onboardingError: getErrorMessage(error) }),
+                finalize: () => patchState(store, { savingUser: false }),
+              }),
+            );
           }),
-          exhaustMap((value) => {
-  const createdUser = store.createdUser();
-
-  if (createdUser) {
-    const payload = mapDriverUserFormToUpdatePayload(value);
-
-    console.groupCollapsed('[Driver Onboarding] STEP 1 UPDATE USER');
-    console.log('form value:', value);
-    console.log('payload:', payload);
-    console.groupEnd();
-
-    return usersHttp.updateUser(createdUser.id, payload).pipe(
-      tapResponse({
-        next: (user) => {
-          console.log('[Driver Onboarding] updated user response:', user);
-
-          patchState(store, {
-            userDraft: value,
-            createdUser: user,
-            currentStepIndex: 1,
-          });
-        },
-        error: (error: unknown) => {
-          debugHttpError('[Driver Onboarding] STEP 1 UPDATE USER ERROR', error);
-
-          patchState(store, {
-            onboardingError: getErrorMessage(error),
-          });
-        },
-        finalize: () => {
-          patchState(store, {
-            savingUser: false,
-          });
-        },
-      }),
-    );
-  }
-
-  const payload = mapDriverUserFormToCreatePayload(value);
-
-  console.groupCollapsed('[Driver Onboarding] STEP 1 CREATE USER');
-  console.log('form value:', value);
-  console.log('payload:', {
-    ...payload,
-    credentials: {
-      ...payload.credentials,
-      password: payload.credentials.password ? '***' : '',
-    },
-  });
-  console.groupEnd();
-
-  return usersHttp.createUser(payload).pipe(
-    tapResponse({
-      next: (user) => {
-        console.log('[Driver Onboarding] created user response:', user);
-
-        patchState(store, {
-          userDraft: value,
-          createdUser: user,
-          currentStepIndex: 1,
-        });
-      },
-      error: (error: unknown) => {
-        debugHttpError('[Driver Onboarding] STEP 1 CREATE USER ERROR', error);
-
-        patchState(store, {
-          onboardingError: getErrorMessage(error),
-        });
-      },
-      finalize: () => {
-        patchState(store, {
-          savingUser: false,
-        });
-      },
-    }),
-  );
-}),
         ),
       );
 
+      /** Lookup is read-only; no account is selected until the administrator confirms it. */
+      const lookupRecoveryUser = rxMethod<DynamicFormValue>(
+        pipe(
+          exhaustMap((value) => {
+            if (store.onboardingBusy() || store.createdUser()) return EMPTY;
+            const phone = normalizeCubanPhone(value['phoneNumber']);
+            if (!phone) {
+              patchState(store, { recoveryCandidate: null, recoveryError: 'Introduce un teléfono válido.' });
+              return EMPTY;
+            }
+            patchState(store, { recoveringUser: true, recoveryCandidate: null, recoveryError: null });
+            return driversHttp.lookupOnboardingUser(phone).pipe(
+              tapResponse({
+                next: (user) => patchState(store, { recoveryCandidate: user }),
+                error: (error: unknown) => patchState(store, { recoveryError: getRecoveryError(error) }),
+                finalize: () => patchState(store, { recoveringUser: false }),
+              }),
+            );
+          }),
+        ),
+      );
+
+      /** Submit the existing profile + vehicle transaction only once per successful wizard. */
       const finishOnboarding = rxMethod<void>(
         pipe(
-          tap(() => {
-            patchState(store, {
-              savingOnboarding: true,
-              onboardingError: null,
-              createdDriverProfile: null,
-            });
-          }),
           exhaustMap(() => {
+            if (store.onboardingBusy() || store.createdDriverProfile()) return EMPTY;
             const user = store.createdUser();
             const profileDraft = store.driverProfileDraft();
             const vehicleDraft = store.vehicleDraft();
 
             if (!user || !profileDraft || !vehicleDraft) {
-              patchState(store, {
-                onboardingError:
-                  'Completa todos los pasos antes de confirmar el onboarding.',
-                savingOnboarding: false,
-              });
-
+              patchState(store, { onboardingError: 'Completa todos los pasos antes de confirmar el onboarding.' });
               return EMPTY;
             }
 
-            const payload = mapDriverProfileStepToPayload(
-  user.id,
-  profileDraft,
-  vehicleDraft,
-);
+            const issue = profileFormIssue(profileDraft);
+            if (issue) {
+              patchState(store, { onboardingError: DRIVER_PROFILE_FORM_ERRORS[issue] });
+              return EMPTY;
+            }
 
-console.groupCollapsed('[Driver Onboarding] FINAL CREATE DRIVER PROFILE');
-console.log('created user:', user);
-console.log('profile draft:', profileDraft);
-console.log('vehicle draft:', vehicleDraft);
-console.log('payload:', payload);
-console.groupEnd();
-
-return driversHttp.createDriverProfile(payload).pipe(
-  tapResponse({
-    next: (createdProfile) => {
-      console.log(
-        '[Driver Onboarding] created driver profile response:',
-        createdProfile,
-      );
-
-      patchState(store, {
-        createdDriverProfile: createdProfile,
-        selected: createdProfile,
-        items: [
-          createdProfile,
-          ...store.items(),
-        ],
-      });
-    },
-    error: (error: unknown) => {
-      debugHttpError(
-        '[Driver Onboarding] FINAL CREATE DRIVER PROFILE ERROR',
-        error,
-      );
-
-      patchState(store, {
-        onboardingError: getErrorMessage(error),
-      });
-    },
-    finalize: () => {
-      patchState(store, {
-        savingOnboarding: false,
-      });
-    },
-  }),
-);
-
+            patchState(store, { savingOnboarding: true, onboardingError: null });
+            const payload = mapDriverProfileStepToPayload(user.id, profileDraft, vehicleDraft);
             return driversHttp.createDriverProfile(payload).pipe(
               tapResponse({
                 next: (createdProfile) => {
                   patchState(store, {
                     createdDriverProfile: createdProfile,
                     selected: createdProfile,
-                    items: [
-                      createdProfile,
-                      ...store.items(),
-                    ],
+                    items: [createdProfile, ...store.items().filter((item) => item.id !== createdProfile.id)],
                   });
                 },
-                error: (error: unknown) => {
-                  patchState(store, {
-                    onboardingError: getErrorMessage(error),
-                  });
-                },
-                finalize: () => {
-                  patchState(store, {
-                    savingOnboarding: false,
-                  });
-                },
+                error: (error: unknown) => patchState(store, { onboardingError: getErrorMessage(error) }),
+                finalize: () => patchState(store, { savingOnboarding: false }),
               }),
             );
           }),
@@ -566,7 +487,30 @@ return driversHttp.createDriverProfile(payload).pipe(
         searchDrivers,
         loadVehicleTypeOptions,
         submitUserStep,
+        lookupRecoveryUser,
         finishOnboarding,
+
+        /** Reuse only an explicitly confirmed, backend-validated recovery result. */
+        confirmRecovery(): void {
+          const user = store.recoveryCandidate();
+          if (!user || store.onboardingBusy() || store.createdUser()) return;
+          patchState(store, {
+            createdUser: user,
+            userDraft: accountDraft(user),
+            recoveryCandidate: null,
+            recoveryError: null,
+            onboardingError: null,
+            driverProfileDraft: null,
+            vehicleDraft: null,
+            currentStepIndex: 1,
+          });
+        },
+
+        clearRecovery(): void {
+          if (!store.onboardingBusy()) {
+            patchState(store, { recoveryCandidate: null, recoveryError: null, onboardingError: null });
+          }
+        },
 
         enterDriversList(): void {
           const query = untracked(() => store.query());
@@ -632,7 +576,14 @@ return driversHttp.createDriverProfile(payload).pipe(
           });
         },
 
+        /** Keep invalid or inconsistent profile data out of the next step. */
         submitDriverProfileStep(value: DynamicFormValue): void {
+          if (store.onboardingBusy() || !store.createdUser()) return;
+          const issue = profileFormIssue(value);
+          if (issue) {
+            patchState(store, { onboardingError: DRIVER_PROFILE_FORM_ERRORS[issue] });
+            return;
+          }
           patchState(store, {
             driverProfileDraft: value,
             onboardingError: null,
@@ -640,7 +591,9 @@ return driversHttp.createDriverProfile(payload).pipe(
           });
         },
 
+        /** Retain vehicle draft only after the account and profile steps are complete. */
         submitVehicleStep(value: DynamicFormValue): void {
+          if (store.onboardingBusy() || !store.canGoToVehicle()) return;
           patchState(store, {
             vehicleDraft: value,
             onboardingError: null,
@@ -653,6 +606,7 @@ return driversHttp.createDriverProfile(payload).pipe(
         },
 
         goToStep(index: number): void {
+          if (store.onboardingBusy()) return;
           const maxAllowed = store.canFinishOnboarding()
             ? 3
             : store.canGoToVehicle()
@@ -670,6 +624,7 @@ return driversHttp.createDriverProfile(payload).pipe(
         },
 
         goPreviousStep(): void {
+          if (store.onboardingBusy()) return;
           patchState(store, {
             currentStepIndex: Math.max(
               0,
@@ -678,11 +633,16 @@ return driversHttp.createDriverProfile(payload).pipe(
           });
         },
 
+        /** Reset a new wizard visit without discarding a request already in progress. */
         resetOnboarding(): void {
+          if (store.onboardingBusy()) return;
           patchState(store, {
             currentStepIndex: 0,
             userDraft: null,
             createdUser: null,
+            recoveryCandidate: null,
+            recoveringUser: false,
+            recoveryError: null,
             driverProfileDraft: null,
             vehicleDraft: null,
             savingUser: false,
@@ -698,14 +658,16 @@ return driversHttp.createDriverProfile(payload).pipe(
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
-    const backendMessage = error.error?.message;
+    const body: unknown = error.error;
+    const backendMessage = typeof body === 'object' && body !== null && 'message' in body
+      ? body.message : undefined;
 
     if (typeof backendMessage === 'string') {
       return backendMessage;
     }
 
     if (Array.isArray(backendMessage)) {
-      return backendMessage.join(' ');
+      return backendMessage.filter((message): message is string => typeof message === 'string').join(' ');
     }
 
     return error.message || 'Ha ocurrido un error de red.';
@@ -723,16 +685,10 @@ function getErrorMessage(error: unknown): string {
   return 'Ha ocurrido un error inesperado.';
 }
 
-function debugHttpError(scope: string, error: unknown): void {
-  console.groupCollapsed(scope);
-  console.error(error);
-
-  if (error instanceof HttpErrorResponse) {
-    console.log('status:', error.status);
-    console.log('url:', error.url);
-    console.log('backend error:', error.error);
-    console.log('backend message:', error.error?.message);
-  }
-
-  console.groupEnd();
+/** Show safe, actionable recovery errors without logging requests or personal data. */
+function getRecoveryError(error: unknown): string {
+  const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
+  if (status === 404) return 'No se encontró un usuario conductor activo con ese teléfono.';
+  if (status === 409) return 'El usuario ya tiene un perfil, incluso si está archivado.';
+  return getErrorMessage(error);
 }

@@ -4,6 +4,7 @@ import {
   computed,
   effect,
   inject,
+  signal,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -18,9 +19,12 @@ import { EntityPageCardAction } from '../../../../shared/components/entity-page-
 import { CREATE_USER_FORM_CONFIG } from '../../../users/config/users-form.config';
 import {
   CREATE_DRIVER_PROFILE_FORM_CONFIG,
+  RECOVER_DRIVER_USER_FORM_CONFIG,
   buildDriverVehicleFormConfig,
 } from '../../config/driver-onboarding-form.config';
 import { DriversStore } from '../../data-access/drivers.store';
+import { calendarDay } from '../../config/driver-profile-form.utils';
+import type { DynamicFormConfig } from '../../../../shared/form/form.types';
 
 @Component({
   selector: 'app-driver-create-page',
@@ -42,13 +46,22 @@ export class DriverCreatePage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  readonly userFormConfig = {
+  readonly recoveryMode = signal(false);
+  readonly recoveryFormConfig = RECOVER_DRIVER_USER_FORM_CONFIG;
+
+  /** The initial password is only shown for account creation; photo upload is disabled. */
+  readonly userFormConfig = computed<DynamicFormConfig>(() => ({
     ...CREATE_USER_FORM_CONFIG,
+    fields: CREATE_USER_FORM_CONFIG.fields
+      .filter((field) => !this.store.createdUser() || field.key !== 'password')
+      .map((field) => field.type === 'image'
+        ? { ...field, disabled: true, hint: 'Carga de fotografías temporalmente deshabilitada.' }
+        : field),
     submitLabel: 'Guardar y continuar',
-    submitLoadingLabel: 'Creando usuario...',
+    submitLoadingLabel: this.store.createdUser() ? 'Guardando usuario...' : 'Creando usuario...',
     submitIcon: 'arrow_forward',
     showCancel: false,
-  };
+  }));
 
   readonly driverProfileFormConfig = {
     ...CREATE_DRIVER_PROFILE_FORM_CONFIG,
@@ -122,6 +135,10 @@ export class DriverCreatePage {
             'driverStatus',
           ),
         },
+        {
+          label: 'Aprobado',
+          value: this.store.driverProfileDraft()?.['isApproved'] ? 'Sí' : 'No',
+        },
       ],
     },
     {
@@ -171,6 +188,17 @@ export class DriverCreatePage {
     });
   });
 
+  constructor() {
+    this.store.resetOnboarding();
+  }
+
+  /** Switch between new account creation and explicit recovery without retaining credentials. */
+  toggleRecoveryMode(): void {
+    if (this.store.onboardingBusy() || this.store.createdUser()) return;
+    this.store.clearRecovery();
+    this.recoveryMode.update((value) => !value);
+  }
+
   onCardAction(actionKey: string): void {
     if (actionKey === 'back') {
       this.goBack();
@@ -206,6 +234,7 @@ export class DriverCreatePage {
   }
 
   goBack(): void {
+    if (this.store.onboardingBusy()) return;
     this.router.navigate(['..'], {
       relativeTo: this.route,
     });
@@ -221,6 +250,7 @@ export class DriverCreatePage {
       return '—';
     }
 
+    if (value instanceof Date) return calendarDay(value) ?? '—';
     return String(value);
   }
 }

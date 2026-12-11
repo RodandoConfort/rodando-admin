@@ -28,6 +28,8 @@ export interface DynamicFieldConfig<TValue = unknown> {
   defaultValue?: TValue;
   disabled?: boolean;
   readonly?: boolean;
+  /** Optional explicit clear action for nullable date controls. */
+  clearable?: boolean;
   validators?: readonly ValidatorFn[];
 
   prefixIcon?: string;

@@ -3,6 +3,8 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 
 import { getControlError } from '../../form-errors';
 import { DynamicFieldConfig } from '../../form.types';
@@ -15,6 +17,8 @@ import { DynamicFieldConfig } from '../../form.types';
     MatFormFieldModule,
     MatInputModule,
     MatDatepickerModule,
+    MatButtonModule,
+    MatIconModule,
   ],
   templateUrl: './date-field.html',
   styleUrl: './date-field.scss',
@@ -27,4 +31,13 @@ export class DateField {
   readonly errorMessage = computed(() =>
     getControlError(this.field(), this.control()),
   );
+
+  /** Clear only fields which explicitly opt in; null is distinct from omission. */
+  clearDate(event: Event): void {
+    event.stopPropagation();
+    if (!this.field().clearable || this.field().disabled || this.field().readonly || this.control().disabled) return;
+    this.control().setValue(null);
+    this.control().markAsDirty();
+    this.control().markAsTouched();
+  }
 }
