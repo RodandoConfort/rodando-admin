@@ -18,6 +18,20 @@ export function fleetNumericValidator(min: number, decimals: number): ValidatorF
   };
 }
 
+/** Required values must never silently fall back to a different fare or capacity. */
+export function requiredFleetNumber(value: unknown): number {
+  const number = fleetNumber(value);
+  if (number === undefined) throw new Error('Invalid required fleet number');
+  return number;
+}
+
+/** Preserve selected existing references even if they are not in the active catalog. */
+export function retainFleetOption<T extends { label: string; value: string }>(
+  options: readonly T[], existing: T | undefined,
+): readonly T[] {
+  return existing && !options.some((option) => option.value === existing.value) ? [...options, existing] : options;
+}
+
 /** Reject inverted passenger capacity ranges before a request is sent. */
 export const fleetCapacityRange: ValidatorFn = (control) => {
   const min = fleetNumber(control.get('minCapacity')?.value);
@@ -32,7 +46,7 @@ export function fleetOptionalText(value: unknown): string | undefined {
 
 /** Nullable URL fields must use null instead of an invalid empty URL. */
 export function fleetOptionalUrl(value: unknown): string | null | undefined {
-  return typeof value === 'string' ? value.trim() || null : undefined;
+  return value === null ? null : typeof value === 'string' ? value.trim() || null : undefined;
 }
 
 /** Serialize a calendar selection without UTC shifting its local calendar day. */

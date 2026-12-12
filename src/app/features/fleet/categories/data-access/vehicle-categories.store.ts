@@ -271,7 +271,7 @@ export class VehicleCategoriesStore {
             error: (error: unknown) => {
               if (typeof error === 'object' && error !== null && 'status' in error && error.status === 409) {
                 this.blockedDeleteIdSignal.set(id);
-                this.deleteErrorSignal.set('No se puede eliminar: existen registros asociados. Puedes editar la categoría y desactivarlo manualmente.');
+                this.deleteErrorSignal.set('No se puede eliminar: existen registros asociados. Puedes editar la categoría y desactivarla manualmente.');
               } else {
                 this.deleteErrorSignal.set(this.getErrorMessage(error));
               }

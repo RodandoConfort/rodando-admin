@@ -1,4 +1,4 @@
-import { fleetOptionalText, fleetOptionalUrl } from '../../utils/fleet-form.utils';
+import { fleetOptionalText, fleetOptionalUrl, requiredFleetNumber } from '../../utils/fleet-form.utils';
 import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 
 import {
@@ -55,16 +55,16 @@ export function mapCreateVehicleServiceClassFormToPayload(
     name: asString(value['name']) ?? '',
     description: asString(value['description']),
 
-    baseFareMultiplier: asNumber(value['baseFareMultiplier']) ?? 1,
-    costPerKmMultiplier: asNumber(value['costPerKmMultiplier']) ?? 1,
+    baseFareMultiplier: requiredFleetNumber(value['baseFareMultiplier']),
+    costPerKmMultiplier: requiredFleetNumber(value['costPerKmMultiplier']),
     costPerMinuteMultiplier:
-      asNumber(value['costPerMinuteMultiplier']) ?? 1,
-    minFareMultiplier: asNumber(value['minFareMultiplier']) ?? 1,
+      requiredFleetNumber(value['costPerMinuteMultiplier']),
+    minFareMultiplier: requiredFleetNumber(value['minFareMultiplier']),
 
-    minCapacity: asNumber(value['minCapacity']) ?? 1,
-    maxCapacity: asNumber(value['maxCapacity']) ?? 1,
+    minCapacity: requiredFleetNumber(value['minCapacity']),
+    maxCapacity: requiredFleetNumber(value['maxCapacity']),
 
-    displayOrder: asNumber(value['displayOrder']) ?? 1,
+    displayOrder: requiredFleetNumber(value['displayOrder']),
     isActive: asBoolean(value['isActive']) ?? true,
   };
 }

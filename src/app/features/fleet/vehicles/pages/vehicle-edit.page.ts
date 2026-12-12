@@ -1,3 +1,4 @@
+import { retainFleetOption } from '../../utils/fleet-form.utils';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -93,11 +94,12 @@ export class VehicleEditPage {
 
   readonly vehicleId = computed(() => this.paramMap().get('id'));
 
-  readonly formConfig = computed(() =>
-    buildEditVehicleFormConfig(
-      this.store.vehicleTypeOptions(),
-    ),
-  );
+  readonly formConfig = computed(() => {
+    const vehicle = this.store.selectedVehicle();
+    const options = retainFleetOption(this.store.vehicleTypeOptions(), vehicle?.vehicleTypeId
+      ? { value: vehicle.vehicleTypeId, label: vehicle.vehicleTypeName ?? vehicle.vehicleTypeId } : undefined);
+    return buildEditVehicleFormConfig(options);
+  });
 
   readonly initialValue = computed(() => {
     const vehicle = this.store.selectedVehicle();
