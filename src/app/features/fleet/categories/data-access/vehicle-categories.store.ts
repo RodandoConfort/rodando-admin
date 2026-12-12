@@ -241,6 +241,9 @@ export class VehicleCategoriesStore {
   }
 
   private readonly deletingCategoryIdSignal = signal<string | null>(null);
+  private readonly blockedDeleteIdSignal = signal<string | null>(null);
+  readonly blockedDeleteId = this.blockedDeleteIdSignal.asReadonly();
+
   private readonly deleteErrorSignal = signal<string | null>(null);
 
   readonly deletingCategoryId = this.deletingCategoryIdSignal.asReadonly();
@@ -251,6 +254,7 @@ export class VehicleCategoriesStore {
       tap((id) => {
         this.deletingCategoryIdSignal.set(id);
         this.deleteErrorSignal.set(null);
+        this.blockedDeleteIdSignal.set(null);
       }),
       exhaustMap((id) =>
         this.categoriesHttp.deleteCategory(id).pipe(
@@ -265,7 +269,12 @@ export class VehicleCategoriesStore {
               }
             },
             error: (error: unknown) => {
-              this.deleteErrorSignal.set(this.getErrorMessage(error));
+              if (typeof error === 'object' && error !== null && 'status' in error && error.status === 409) {
+                this.blockedDeleteIdSignal.set(id);
+                this.deleteErrorSignal.set('No se puede eliminar: existen registros asociados. Puedes editar la categoría y desactivarla manualmente.');
+              } else {
+                this.deleteErrorSignal.set(this.getErrorMessage(error));
+              }
             },
             finalize: () => {
               this.deletingCategoryIdSignal.set(null);

@@ -76,7 +76,7 @@ export interface UpdateVehicleTypePayload {
   minFare?: number;
   defaultCapacity?: number;
 
-  iconUrl?: string;
+  iconUrl?: string | null;
   isActive?: boolean;
 }
 

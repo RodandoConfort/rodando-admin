@@ -1,3 +1,4 @@
+import { fleetOptionalText, fleetOptionalUrl, requiredFleetNumber } from '../../utils/fleet-form.utils';
 import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 
 import {
@@ -71,11 +72,11 @@ export function mapCreateVehicleTypeFormToPayload(
     serviceClassIds: asStringArray(value['serviceClassIds']),
     description: asString(value['description']),
 
-    defaultCapacity: asNumber(value['defaultCapacity']) ?? 1,
-    baseFare: asNumber(value['baseFare']) ?? 0,
-    costPerKm: asNumber(value['costPerKm']) ?? 0,
-    costPerMinute: asNumber(value['costPerMinute']) ?? 0,
-    minFare: asNumber(value['minFare']) ?? 0,
+    defaultCapacity: requiredFleetNumber(value['defaultCapacity']),
+    baseFare: requiredFleetNumber(value['baseFare']),
+    costPerKm: requiredFleetNumber(value['costPerKm']),
+    costPerMinute: requiredFleetNumber(value['costPerMinute']),
+    minFare: requiredFleetNumber(value['minFare']),
 
     isActive: asBoolean(value['isActive']) ?? true,
   };
@@ -85,11 +86,11 @@ export function mapEditVehicleTypeFormToPayload(
   value: DynamicFormValue,
 ): UpdateVehicleTypePayload {
   return {
-    iconUrl: asString(value['iconUrl']),
+    iconUrl: fleetOptionalUrl(value['iconUrl']),
     name: asString(value['name']),
     categoryId: asString(value['categoryId']),
     serviceClassIds: asStringArray(value['serviceClassIds']),
-    description: asString(value['description']),
+    description: fleetOptionalText(value['description']),
 
     defaultCapacity: asNumber(value['defaultCapacity']),
     baseFare: asNumber(value['baseFare']),
