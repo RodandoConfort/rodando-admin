@@ -1,3 +1,4 @@
+import { fleetOptionalText, fleetOptionalUrl } from '../../utils/fleet-form.utils';
 import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 import {
   CreateVehicleCategoryPayload,
@@ -47,8 +48,8 @@ export function mapEditVehicleCategoryFormToPayload(
 ): UpdateVehicleCategoryPayload {
   return {
     name: asString(value['name']),
-    description: asString(value['description']),
-    iconUrl: asString(value['iconUrl']),
+    description: fleetOptionalText(value['description']),
+    iconUrl: fleetOptionalUrl(value['iconUrl']),
     isActive: asBoolean(value['isActive']),
   };
 }

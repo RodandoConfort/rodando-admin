@@ -1,9 +1,9 @@
+import { fleetDate, fleetOptionalText, fleetVehicleStatus } from '../../utils/fleet-form.utils';
 import { DynamicFormValue } from '../../../../shared/form/dynamic-form-builder';
 
 import {
   UpdateVehiclePayload,
   Vehicle,
-  VehicleStatus,
 } from '../data-access/vehicles.models';
 
 function asString(value: unknown): string | undefined {
@@ -46,14 +46,6 @@ function asBoolean(value: unknown): boolean | undefined {
   return undefined;
 }
 
-function asDateString(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-
-  return value.trim() || undefined;
-}
-
 export function mapEditVehicleFormToPayload(
   value: DynamicFormValue,
 ): UpdateVehiclePayload {
@@ -63,12 +55,12 @@ export function mapEditVehicleFormToPayload(
     model: asString(value['model']),
     year: asNumber(value['year']),
     plateNumber: asString(value['plateNumber']),
-    color: asString(value['color']),
+    color: fleetOptionalText(value['color']),
     capacity: asNumber(value['capacity']),
-    status: asString(value['status']) as VehicleStatus | undefined,
+    status: fleetVehicleStatus(value['status']),
     isActive: asBoolean(value['isActive']),
-    inspectionDate: asDateString(value['inspectionDate']),
-    lastMaintenanceDate: asDateString(value['lastMaintenanceDate']),
+    inspectionDate: fleetDate(value['inspectionDate']),
+    lastMaintenanceDate: fleetDate(value['lastMaintenanceDate']),
     mileage: asNumber(value['mileage']),
   };
 }

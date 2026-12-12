@@ -26,6 +26,6 @@ export interface CreateVehicleCategoryPayload {
 export interface UpdateVehicleCategoryPayload {
   name?: string;
   description?: string;
-  iconUrl?: string;
+  iconUrl?: string | null;
   isActive?: boolean;
 }

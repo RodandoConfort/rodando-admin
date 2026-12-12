@@ -1,3 +1,4 @@
+import { fleetNumericValidator, fleetCapacityRange } from '../../utils/fleet-form.utils';
 import { Validators } from '@angular/forms';
 
 import { DynamicFormConfig } from '../../../../shared/form/form.types';
@@ -13,6 +14,8 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
   cancelLabel: 'Cancelar',
   disableSubmitWhenInvalid: true,
 
+  formValidators: [fleetCapacityRange],
+  formErrorMessages: { fleetCapacityRange: 'La capacidad mínima no puede superar la máxima.' },
   fields: [
     {
       key: 'iconUrl',
@@ -50,6 +53,7 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
       validators: [
         Validators.required,
         Validators.min(0),
+          fleetNumericValidator(0, 2),
       ],
     },
     {
@@ -61,6 +65,7 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
       validators: [
         Validators.required,
         Validators.min(0),
+          fleetNumericValidator(0, 2),
       ],
     },
     {
@@ -72,6 +77,7 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
       validators: [
         Validators.required,
         Validators.min(0),
+          fleetNumericValidator(0, 2),
       ],
     },
     {
@@ -83,6 +89,7 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
       validators: [
         Validators.required,
         Validators.min(0),
+          fleetNumericValidator(0, 2),
       ],
     },
     {
@@ -93,6 +100,7 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
       validators: [
         Validators.required,
         Validators.min(1),
+          fleetNumericValidator(1, 0),
       ],
     },
     {
@@ -103,6 +111,7 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
       validators: [
         Validators.required,
         Validators.min(1),
+          fleetNumericValidator(1, 0),
       ],
     },
     {
@@ -114,6 +123,7 @@ export const CREATE_VEHICLE_SERVICE_CLASS_FORM_CONFIG: DynamicFormConfig = {
       validators: [
         Validators.required,
         Validators.min(1),
+          fleetNumericValidator(1, 0),
       ],
     },
     {

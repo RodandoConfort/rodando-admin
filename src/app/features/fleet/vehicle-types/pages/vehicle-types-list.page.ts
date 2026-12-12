@@ -45,6 +45,9 @@ import { buildVehicleTypesTableConfig } from '../config/vehicle-types-table.conf
       @if (store.deleteError(); as deleteError) {
         <div class="vehicle-types-list-page__error" role="alert">
           {{ deleteError }}
+          @if (store.blockedDeleteId(); as blockedId) {
+            <button type="button" (click)="editBlocked(blockedId)">Editar para desactivar</button>
+          }
         </div>
       }
 
@@ -158,6 +161,11 @@ export class VehicleTypesListPage {
     if (actionKey === 'delete') {
       this.store.deleteType(item.id);
     }
+  }
+
+  /** Navigate to the existing edit form; never deactivate automatically. */
+  editBlocked(id: string): void {
+    this.router.navigate([id, 'edit'], { relativeTo: this.route });
   }
 
   handleFilterChange(event: TableFilterChangeEvent): void {

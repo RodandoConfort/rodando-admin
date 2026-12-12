@@ -303,6 +303,9 @@ export class VehicleTypesStore {
   }
 
   private readonly deletingTypeIdSignal = signal<string | null>(null);
+  private readonly blockedDeleteIdSignal = signal<string | null>(null);
+  readonly blockedDeleteId = this.blockedDeleteIdSignal.asReadonly();
+
   private readonly deleteErrorSignal = signal<string | null>(null);
 
   readonly deletingTypeId = this.deletingTypeIdSignal.asReadonly();
@@ -313,6 +316,7 @@ export class VehicleTypesStore {
       tap((id) => {
         this.deletingTypeIdSignal.set(id);
         this.deleteErrorSignal.set(null);
+        this.blockedDeleteIdSignal.set(null);
       }),
       exhaustMap((id) =>
         this.typesHttp.deleteType(id).pipe(
@@ -327,7 +331,12 @@ export class VehicleTypesStore {
               }
             },
             error: (error: unknown) => {
-              this.deleteErrorSignal.set(this.getErrorMessage(error));
+              if (typeof error === 'object' && error !== null && 'status' in error && error.status === 409) {
+                this.blockedDeleteIdSignal.set(id);
+                this.deleteErrorSignal.set('No se puede eliminar: existen registros asociados. Puedes editar el tipo y desactivarlo manualmente.');
+              } else {
+                this.deleteErrorSignal.set(this.getErrorMessage(error));
+              }
             },
             finalize: () => {
               this.deletingTypeIdSignal.set(null);

@@ -1,3 +1,4 @@
+import { loadFleetCatalog } from '../../utils/fleet-catalog.utils';
 import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 
@@ -57,43 +58,21 @@ export class VehiclesHttp {
       );
   }
 
+  /** Retrieve every active option, not just the first page. */
   getCategoryOptions() {
-    return this.api
-      .getPaginated<VehicleCategoryOption>(VEHICLE_CATEGORIES_URL, {
-        params: {
-          isActive: true,
-          limit: 100,
-        },
-      })
-      .pipe(map((response) => response.items));
+    return loadFleetCatalog<VehicleCategoryOption>(this.api, VEHICLE_CATEGORIES_URL);
   }
 
+  /** Retrieve every active option, not just the first page. */
   getServiceClassOptions() {
-    return this.api
-      .getPaginated<VehicleServiceClassOption>(VEHICLE_SERVICE_CLASSES_URL, {
-        params: {
-          isActive: true,
-          limit: 100,
-        },
-      })
-      .pipe(map((response) => response.items));
+    return loadFleetCatalog<VehicleServiceClassOption>(this.api, VEHICLE_SERVICE_CLASSES_URL);
   }
 
+  /** Retrieve and normalize all active vehicle types. */
   getVehicleTypeOptions() {
-    return this.api
-      .getPaginated<VehicleTypeOption>(VEHICLE_TYPES_URL, {
-        params: {
-          isActive: true,
-          limit: 100,
-        },
-      })
-      .pipe(
-        map((response) =>
-          response.items.map((type) =>
-            this.normalizeVehicleTypeOption(type),
-          ),
-        ),
-      );
+    return loadFleetCatalog<VehicleTypeOption>(this.api, VEHICLE_TYPES_URL).pipe(
+      map((items) => items.map((type) => this.normalizeVehicleTypeOption(type))),
+    );
   }
 
   private buildQueryParams(query: VehiclesQuery): QueryParams | undefined {

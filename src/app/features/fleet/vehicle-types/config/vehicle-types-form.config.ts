@@ -1,3 +1,4 @@
+import { fleetNumericValidator } from '../../utils/fleet-form.utils';
 import { Validators } from '@angular/forms';
 
 import { DynamicFormConfig } from '../../../../shared/form/form.types';
@@ -53,7 +54,7 @@ export function buildCreateVehicleTypeFormConfig(
         type: 'select',
         multiple: true,
         placeholder: 'Selecciona una o varias clases',
-        hint: 'Este tipo de vehículo podrá operar en las clases seleccionadas.',
+        hint: 'Selecciona al menos una clase de servicio; el backend no admite tipos sin clases.',
         validators: [
           Validators.required,
         ],
@@ -76,6 +77,7 @@ export function buildCreateVehicleTypeFormConfig(
         validators: [
           Validators.required,
           Validators.min(1),
+          fleetNumericValidator(1, 0),
         ],
       },
       {
@@ -86,6 +88,7 @@ export function buildCreateVehicleTypeFormConfig(
         validators: [
           Validators.required,
           Validators.min(0),
+          fleetNumericValidator(0, 2),
         ],
       },
       {
@@ -96,6 +99,7 @@ export function buildCreateVehicleTypeFormConfig(
         validators: [
           Validators.required,
           Validators.min(0),
+          fleetNumericValidator(0, 4),
         ],
       },
       {
@@ -106,6 +110,7 @@ export function buildCreateVehicleTypeFormConfig(
         validators: [
           Validators.required,
           Validators.min(0),
+          fleetNumericValidator(0, 4),
         ],
       },
       {
@@ -116,6 +121,7 @@ export function buildCreateVehicleTypeFormConfig(
         validators: [
           Validators.required,
           Validators.min(0),
+          fleetNumericValidator(0, 2),
         ],
       },
       {

@@ -46,6 +46,9 @@ import { buildVehicleCategoriesTableConfig } from '../config/vehicle-categories-
       @if (store.deleteError(); as deleteError) {
         <div class="vehicle-categories-list-page__error" role="alert">
           {{ deleteError }}
+          @if (store.blockedDeleteId(); as blockedId) {
+            <button type="button" (click)="editBlocked(blockedId)">Editar para desactivar</button>
+          }
         </div>
       }
 
@@ -131,7 +134,7 @@ export class VehicleCategoriesListPage {
   }
 
   goToDetail(category: VehicleCategory): void {
-    this.router.navigate([category.id], {
+    this.router.navigate([category.id, 'edit'], {
       relativeTo: this.route,
     });
   }
@@ -150,6 +153,11 @@ export class VehicleCategoriesListPage {
     if (actionKey === 'delete') {
       this.store.deleteCategory(item.id);
     }
+  }
+
+  /** Navigate to the existing edit form; never deactivate automatically. */
+  editBlocked(id: string): void {
+    this.router.navigate([id, 'edit'], { relativeTo: this.route });
   }
 
   handleFilterChange(event: TableFilterChangeEvent): void {

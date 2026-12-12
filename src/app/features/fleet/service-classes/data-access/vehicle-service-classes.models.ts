@@ -60,7 +60,7 @@ export interface UpdateVehicleServiceClassPayload {
   minCapacity?: number;
   maxCapacity?: number;
 
-  iconUrl?: string;
+  iconUrl?: string | null;
   displayOrder?: number;
   isActive?: boolean;
 }
