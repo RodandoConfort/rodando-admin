@@ -1,14 +1,18 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 
 import { AuthStore } from '../../../core/auth/auth.store';
 import { AdminRealtimeService } from '../../../core/realtime/admin-realtime.service';
-import { AdminRealtimeConnectionStatus } from '../../../core/realtime/admin-realtime.events';
+import {
+  AdminRealtimeConnectionStatus,
+  AdminTripRealtimePayload,
+  ADMIN_REALTIME_EVENTS,
+} from '../../../core/realtime/admin-realtime.events';
 import { PaginationMeta } from '../../../core/api/pagination.model';
 import { AdminTripsHttp } from './admin-trips-http.service';
 import { AdminTripsStore } from './admin-trips.store';
-import { AdminTrip } from './admin-trips.models';
+import { AdminTrip, AdminTripEvent } from './admin-trips.models';
 
 const trip: AdminTrip = {
   id: 'trip-1',
@@ -37,9 +41,11 @@ describe('AdminTripsStore regression', () => {
   let store: AdminTripsStore;
   let http: jasmine.SpyObj<AdminTripsHttp>;
   let realtime: jasmine.SpyObj<AdminRealtimeService>;
+  let token = signal<string | null>(null);
   let statuses: Subject<AdminRealtimeConnectionStatus>;
 
   beforeEach(() => {
+    token = signal<string | null>('test-token');
     http = jasmine.createSpyObj<AdminTripsHttp>('AdminTripsHttp', [
       'getTrips',
       'getTripById',
@@ -69,7 +75,7 @@ describe('AdminTripsStore regression', () => {
         AdminTripsStore,
         { provide: AdminTripsHttp, useValue: http },
         { provide: AdminRealtimeService, useValue: realtime },
-        { provide: AuthStore, useValue: { accessToken: signal('test-token') } },
+        { provide: AuthStore, useValue: { accessToken: token } },
       ],
     });
     store = TestBed.inject(AdminTripsStore);
@@ -156,5 +162,123 @@ describe('AdminTripsStore regression', () => {
     store.leaveMonitor();
     statuses.next('connected');
     expect(realtime.joinTripRoom).toHaveBeenCalledTimes(2);
+  });
+  it('suppresses duplicate joins, switches rooms and reconnects after token rotation', () => {
+    store.enterMonitor();
+    store.watchTrip(trip.id);
+    TestBed.tick();
+    statuses.next('connected');
+    statuses.next('connected');
+    store.watchTrip(trip.id);
+    expect(realtime.joinTripRoom).toHaveBeenCalledOnceWith(trip.id);
+    store.watchTrip('trip-2');
+    expect(realtime.leaveTripRoom).toHaveBeenCalledOnceWith(trip.id);
+    expect(realtime.joinTripRoom).toHaveBeenCalledWith('trip-2');
+    token.set(null);
+    TestBed.tick();
+    expect(store.realtimeStatus()).toBe('error');
+    token.set('new-token');
+    TestBed.tick();
+    expect(realtime.connect).toHaveBeenCalledWith('new-token');
+    statuses.next('connected');
+    expect(realtime.joinTripRoom.calls.mostRecent().args).toEqual(['trip-2']);
+    store.leaveMonitor();
+  });
+
+  it('coalesces duplicate and related events while retaining an authoritative refresh', fakeAsync(() => {
+    const updates = new Subject<AdminTripRealtimePayload>();
+    const actions = new Subject<AdminTripRealtimePayload>();
+    realtime.on.and.callFake(<T>(name: string): Observable<T> => {
+      if (name === ADMIN_REALTIME_EVENTS.TRIP_UPDATED) return updates as unknown as Observable<T>;
+      if (name === ADMIN_REALTIME_EVENTS.ADMIN_TRIP_ACTION_ISSUED)
+        return actions as unknown as Observable<T>;
+      return NEVER;
+    });
+    store.enterMonitor();
+    store.watchTrip(trip.id);
+    TestBed.tick();
+    statuses.next('connected');
+    http.getTrips.calls.reset();
+    http.getTripById.calls.reset();
+    http.getTripEvents.calls.reset();
+    updates.next({ tripId: trip.id });
+    updates.next({ tripId: trip.id });
+    actions.next({ tripId: trip.id });
+    updates.next({ tripId: 'other' });
+    tick(50);
+    expect(http.getTrips).toHaveBeenCalledTimes(1);
+    expect(http.getTripById).toHaveBeenCalledOnceWith(trip.id);
+    expect(http.getTripEvents).toHaveBeenCalledOnceWith(trip.id);
+    updates.next({ tripId: 'other' });
+    tick(50);
+    expect(http.getTrips).toHaveBeenCalledTimes(2);
+    expect(http.getTripById).toHaveBeenCalledTimes(1);
+    updates.next({ tripId: trip.id });
+    store.leaveMonitor();
+    tick(50);
+    expect(http.getTrips).toHaveBeenCalledTimes(2);
+    expect(updates.observed).toBeFalse();
+  }));
+
+  it('prevents overlapping different commands and stale detail responses', () => {
+    const oldDetail = new Subject<AdminTrip>();
+    const result = new Subject<AdminTrip>();
+    http.getTripById.and.returnValue(oldDetail);
+    http.overrideStatus.and.returnValue(result);
+    store.loadTripDetail(trip.id);
+    store.overrideStatus(trip.id, { targetStatus: 'completed', reason: 'Incident' });
+    store.sendMessage(trip.id, { target: 'both', message: 'Support' });
+    store.retryMatching(trip.id, { reason: 'Incident' });
+    expect(http.sendMessage).not.toHaveBeenCalled();
+    expect(http.retryMatching).not.toHaveBeenCalled();
+    result.next({ ...trip, currentStatus: 'completed' });
+    result.complete();
+    oldDetail.next(trip);
+    oldDetail.complete();
+    expect(store.selectedTrip()?.currentStatus).toBe('completed');
+    expect(store.detailLoading()).toBeFalse();
+  });
+
+  it('never applies a late command or timeline to another trip', () => {
+    const oldEvents = new Subject<AdminTripEvent[]>();
+    const result = new Subject<AdminTrip>();
+    http.getTripEvents.and.returnValues(oldEvents, of([]));
+    http.cancelTrip.and.returnValue(result);
+    store.loadTripDetail(trip.id);
+    store.loadTripEvents(trip.id);
+    store.cancelTrip(trip.id, { reason: 'Incident' });
+    http.getTripById.and.returnValue(of({ ...trip, id: 'trip-2' }));
+    store.loadTripDetail('trip-2');
+    store.loadTripEvents('trip-2');
+    oldEvents.next([{ id: 'old', eventType: 'old', occurredAt: null, metadata: null }]);
+    result.next({ ...trip, currentStatus: 'cancelled' });
+    result.complete();
+    expect(store.selectedTrip()?.id).toBe('trip-2');
+    expect(store.events()).toEqual([]);
+  });
+
+  for (const status of [401, 403, 409]) {
+    it('handles HTTP ' + status + ' without replaying the mutation', () => {
+      http.cancelTrip.and.returnValue(throwError(() => ({ status, message: 'Rejected' })));
+      store.loadTripDetail(trip.id);
+      store.cancelTrip(trip.id, { reason: 'Incident' });
+      expect(http.cancelTrip).toHaveBeenCalledTimes(1);
+      expect(store.actionSuccess()).toBeNull();
+      expect(store.actionLoading()).toBeFalse();
+      expect(store.processingTripId()).toBeNull();
+      expect(store.actionError()).toBeTruthy();
+      expect(http.getTrips).toHaveBeenCalledTimes(status === 409 ? 1 : 0);
+      expect(http.getTripById).toHaveBeenCalledTimes(status === 409 ? 2 : 1);
+    });
+  }
+
+  it('refreshes a conflict on a message without claiming dispatch or retrying', () => {
+    http.sendMessage.and.returnValue(throwError(() => ({ status: 409, message: 'No driver' })));
+    store.loadTripDetail(trip.id);
+    store.sendMessage(trip.id, { target: 'both', message: 'Support' });
+    expect(http.sendMessage).toHaveBeenCalledTimes(1);
+    expect(store.actionSuccess()).toBeNull();
+    expect(store.actionError()).toBeTruthy();
+    expect(http.getTripEvents).toHaveBeenCalledOnceWith(trip.id);
   });
 });

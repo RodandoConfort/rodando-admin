@@ -93,6 +93,10 @@ export class AdminTripsStore {
   private listRequest = 0;
   private detailRequest = 0;
   private eventsRequest = 0;
+  private detailTripId: string | null = null;
+  private eventsTripId: string | null = null;
+  private realtimeRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingRealtimeTrips = new Set<string>();
 
   readonly trips = computed(() => this.state().trips);
   readonly selectedTrip = computed(() => this.state().selectedTrip);
@@ -142,7 +146,7 @@ export class AdminTripsStore {
 
     if (!token) {
       untracked(() => {
-        this.disconnectRealtime();
+        this.disconnectRealtime(false);
         this.patchState({
           realtimeStatus: 'error',
           realtimeError: 'No hay token de autenticación para conectar WS.',
@@ -314,6 +318,7 @@ export class AdminTripsStore {
   }
 
   loadTripDetail(id: string): void {
+    this.detailTripId = id;
     const request = ++this.detailRequest;
     this.patchState({
       selectedTrip: this.selectedTrip()?.id === id ? this.selectedTrip() : null,
@@ -347,7 +352,10 @@ export class AdminTripsStore {
 
   loadTripEvents(id: string): void {
     const request = ++this.eventsRequest;
+    const sameTrip = this.eventsTripId === id;
+    this.eventsTripId = id;
     this.patchState({
+      ...(sameTrip ? {} : { events: [] }),
       eventsLoading: true,
       eventsError: null,
     });
@@ -379,7 +387,9 @@ export class AdminTripsStore {
   watchTrip(id: string): void {
     const previousTripId = this.watchedTripId();
 
-    if (previousTripId && previousTripId !== id && this.realtimeStatus() === 'connected') {
+    if (previousTripId === id) return;
+
+    if (previousTripId && this.realtimeStatus() === 'connected') {
       this.realtime.leaveTripRoom(previousTripId);
     }
 
@@ -395,6 +405,11 @@ export class AdminTripsStore {
     }
 
     this.watchedTripId.set(null);
+    this.detailTripId = null;
+    this.eventsTripId = null;
+    this.detailRequest++;
+    this.eventsRequest++;
+    this.patchState({ detailLoading: false, eventsLoading: false, selectedTrip: null, events: [] });
   }
 
   retryMatching(tripId: string, payload: AdminRetryMatchingPayload): void {
@@ -447,12 +462,10 @@ export class AdminTripsStore {
             actionSuccess: 'Mensaje registrado por el servidor; recepción no confirmada.',
           });
 
-          if (this.selectedTrip()?.id === tripId) this.loadTripEvents(tripId);
+          if (this.detailTripId === tripId) this.loadTripEvents(tripId);
         },
         error: (error) => {
-          this.patchState({
-            actionError: this.toErrorMessage(error),
-          });
+          this.handleActionError(tripId, error);
         },
       });
   }
@@ -521,7 +534,7 @@ export class AdminTripsStore {
       )
       .subscribe({
         next: (trip) => {
-          const isSelected = this.selectedTrip()?.id === trip.id;
+          const isSelected = this.detailTripId === trip.id;
           // An older detail response must not overwrite the successful command.
           if (isSelected) this.detailRequest++;
           this.patchState({
@@ -531,12 +544,10 @@ export class AdminTripsStore {
 
           // The backend owns filtering, pagination and total counts.
           this.loadTrips();
-          if (this.selectedTrip()?.id === tripId) this.loadTripEvents(tripId);
+          if (this.detailTripId === tripId) this.loadTripEvents(tripId);
         },
         error: (error) => {
-          this.patchState({
-            actionError: this.toErrorMessage(error),
-          });
+          this.handleActionError(tripId, error);
         },
       });
   }
@@ -553,12 +564,13 @@ export class AdminTripsStore {
 
     this.realtimeSubscriptions.push(
       this.realtime.connectionStatusChanges().subscribe((status) => {
+        const wasConnected = this.realtimeStatus() === 'connected';
         this.patchState({
           realtimeStatus: status,
           realtimeError:
             status === 'error' ? 'No se pudo conectar al canal realtime de administración.' : null,
         });
-        if (status === 'connected') {
+        if (status === 'connected' && !wasConnected) {
           const watched = this.watchedTripId();
           if (watched) {
             this.realtime.joinTripRoom(watched);
@@ -628,29 +640,49 @@ export class AdminTripsStore {
       realtimeLastEvent: eventName,
     });
 
-    const tripId = payload.tripId;
+    if (payload?.tripId) this.pendingRealtimeTrips.add(payload.tripId);
 
-    if (!tripId) {
+    // One authoritative refresh per burst, not one HTTP fan-out per lifecycle event.
+    if (this.realtimeRefreshTimer !== null) return;
+    this.realtimeRefreshTimer = setTimeout(() => {
+      this.realtimeRefreshTimer = null;
+      const watched = this.watchedTripId();
+      const refreshDetail = watched !== null && this.pendingRealtimeTrips.has(watched);
+      this.pendingRealtimeTrips.clear();
+      if (refreshDetail) {
+        this.loadTripDetail(watched);
+        this.loadTripEvents(watched);
+      }
       this.loadTrips();
-      return;
-    }
-
-    if (this.watchedTripId() === tripId) {
-      this.loadTripDetail(tripId);
-      this.loadTripEvents(tripId);
-    }
-
-    this.loadTrips();
+    }, 50);
   }
 
-  private disconnectRealtime(): void {
+  /** A conflict means the local snapshot may be stale; never repeat the mutation. */
+  private handleActionError(tripId: string, error: unknown): void {
+    const conflict =
+      typeof error === 'object' && error !== null && 'status' in error && error.status === 409;
+    this.patchState({
+      actionError: conflict
+        ? 'El viaje cambió o la acción no es compatible con su estado o tarifa. Revisa los datos actualizados.'
+        : this.toErrorMessage(error),
+    });
+    if (conflict) {
+      this.loadTrips();
+      if (this.detailTripId === tripId) {
+        this.loadTripDetail(tripId);
+        this.loadTripEvents(tripId);
+      }
+    }
+  }
+
+  private disconnectRealtime(clearWatch = true): void {
     this.clearRealtimeSubscriptions();
 
     const watchedTripId = this.watchedTripId();
 
     if (watchedTripId) {
-      this.realtime.leaveTripRoom(watchedTripId);
-      this.watchedTripId.set(null);
+      if (clearWatch) this.unwatchTrip();
+      else this.realtime.leaveTripRoom(watchedTripId);
     }
 
     this.realtime.disconnect();
@@ -661,6 +693,9 @@ export class AdminTripsStore {
   }
 
   private clearRealtimeSubscriptions(): void {
+    if (this.realtimeRefreshTimer !== null) clearTimeout(this.realtimeRefreshTimer);
+    this.realtimeRefreshTimer = null;
+    this.pendingRealtimeTrips.clear();
     for (const subscription of this.realtimeSubscriptions) {
       subscription.unsubscribe();
     }

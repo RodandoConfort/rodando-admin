@@ -108,7 +108,7 @@ import {
             </mat-form-field>
 
             <mat-form-field appearance="outline">
-              <mat-label>Tarifa final</mat-label>
+              <mat-label>Tarifa final esperada (opcional)</mat-label>
               <input
                 matInput
                 type="number"
@@ -136,7 +136,7 @@ import {
             mat-stroked-button
             type="button"
             [disabled]="!canRetryMatching() || actionLoading()"
-            (click)="retryMatching.emit({ reason: reason().trim() })"
+            (click)="requestRetryMatching()"
           >
             Reintentar búsqueda
           </button>
@@ -183,7 +183,7 @@ import {
           mat-flat-button
           type="button"
           [disabled]="!canSendMessage() || actionLoading()"
-          (click)="sendMessage.emit(buildMessagePayload())"
+          (click)="requestMessage()"
         >
           <mat-icon>send</mat-icon>
           Enviar mensaje
@@ -387,26 +387,13 @@ export class AdminTripActionsPanel {
       return false;
     }
 
-    if (targetStatus === trip.currentStatus) {
-      return false;
-    }
-
-    if (['arriving', 'in_progress', 'completed'].includes(targetStatus) && !trip.driverId) {
-      return false;
-    }
-
-    if (targetStatus === 'assigning' && trip.driverId) {
-      return false;
-    }
-
-    // Cancellation must use the dedicated endpoint, which performs the full lifecycle cleanup.
-    if (targetStatus === 'cancelled' || targetStatus === 'no_drivers_found') return false;
+    if (!this.isAllowedOverride(trip, targetStatus)) return false;
     if (targetStatus === 'completed') {
       const values = [this.actualDistanceKm(), this.actualDurationMin(), this.fareTotal()];
       if (values.some((value) => value !== null && (!Number.isFinite(value) || value < 0)))
         return false;
     }
-    return !['completed', 'cancelled'].includes(trip.currentStatus);
+    return true;
   });
 
   readonly canCancel = computed(
@@ -467,6 +454,20 @@ export class AdminTripActionsPanel {
     }
   }
 
+  /** Guards against stale UI interactions while a command is in flight. */
+  requestRetryMatching(): void {
+    if (this.canRetryMatching() && !this.actionLoading()) {
+      this.retryMatching.emit({ reason: this.reason().trim() });
+    }
+  }
+
+  /** Dispatches only valid messages to existing participants. */
+  requestMessage(): void {
+    if (this.canSendMessage() && !this.actionLoading()) {
+      this.sendMessage.emit(this.buildMessagePayload());
+    }
+  }
+
   buildOverridePayload(): AdminOverrideTripStatusPayload {
     const targetStatus = this.targetStatus();
 
@@ -507,24 +508,41 @@ export class AdminTripActionsPanel {
       {
         label: 'Buscando conductor',
         value: 'assigning',
-        disabled: Boolean(trip.driverId) || trip.currentStatus === 'assigning',
+        disabled: !this.isAllowedOverride(trip, 'assigning'),
       },
       {
         label: 'Driver en camino',
         value: 'arriving',
-        disabled: !trip.driverId || trip.currentStatus === 'arriving',
+        disabled: !this.isAllowedOverride(trip, 'arriving'),
       },
       {
         label: 'En viaje',
         value: 'in_progress',
-        disabled: !trip.driverId || trip.currentStatus === 'in_progress',
+        disabled: !this.isAllowedOverride(trip, 'in_progress'),
       },
       {
         label: 'Completado',
         value: 'completed',
-        disabled: !trip.driverId || trip.currentStatus === 'completed',
+        disabled: !this.isAllowedOverride(trip, 'completed'),
       },
     ];
+  }
+
+  /** Mirrors A04 lifecycle rules; the backend still validates every transition atomically. */
+  private isAllowedOverride(trip: AdminTrip, target: AdminTripStatus): boolean {
+    switch (target) {
+      case 'assigning':
+        return !trip.driverId && ['pending', 'no_drivers_found'].includes(trip.currentStatus);
+      case 'arriving':
+        return Boolean(trip.driverId) && trip.currentStatus === 'accepted';
+      case 'in_progress':
+        return Boolean(trip.driverId) && ['accepted', 'arriving'].includes(trip.currentStatus);
+      case 'completed':
+        return Boolean(trip.driverId) && trip.currentStatus === 'in_progress';
+      default:
+        // Cancellation and no-drivers use their dedicated commands; matching retry has its own button.
+        return false;
+    }
   }
 
   private cleanOptional(value: string): string | null {
