@@ -340,7 +340,8 @@ export class PricePolicyDetailPage {
     return formatPricePolicyPrice(policy);
   }
 
-  stringify(value: Record<string, unknown>): string {
+  /** Formats policy conditions and pricing rules for the read-only detail view. */
+  stringify(value: object): string {
     return JSON.stringify(value, null, 2);
   }
 }

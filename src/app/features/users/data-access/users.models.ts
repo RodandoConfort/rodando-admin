@@ -1,5 +1,3 @@
-import { PaginationQuery } from "../../../core/api/pagination.model";
-
 export type UserType =
   | 'passenger'
   | 'driver'

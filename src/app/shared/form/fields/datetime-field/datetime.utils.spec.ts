@@ -1,9 +1,9 @@
 import { nullableIsoInstant, wallMinuteAt, wallMinuteToIso } from './datetime.utils';
 
 describe('datetime calendar contract', () => {
-  it('converts Havana winter and summer clocks independently of browser zone', () => {
-    expect(wallMinuteToIso({ year: 2027, month: 1, day: 1, hour: 18, minute: 30 }, 'America/Havana')).toBe('2027-01-01T23:30:00.000Z');
-    expect(wallMinuteToIso({ year: 2027, month: 7, day: 1, hour: 18, minute: 30 }, 'America/Havana')).toBe('2027-07-01T22:30:00.000Z');
+  it('converts historical Havana winter and summer clocks independently of browser zone', () => {
+    expect(wallMinuteToIso({ year: 2024, month: 1, day: 1, hour: 18, minute: 30 }, 'America/Havana')).toBe('2024-01-01T23:30:00.000Z');
+    expect(wallMinuteToIso({ year: 2024, month: 7, day: 1, hour: 18, minute: 30 }, 'America/Havana')).toBe('2024-07-01T22:30:00.000Z');
   });
   it('preserves existing seconds, milliseconds and repeated-hour instants', () => {
     const previous = '2027-11-07T05:30:59.321Z';
