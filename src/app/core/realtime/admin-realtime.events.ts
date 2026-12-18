@@ -1,5 +1,6 @@
 export const ADMIN_REALTIME_EVENTS = {
   CONNECT: 'connect',
+  HELLO: 'hello',
   DISCONNECT: 'disconnect',
   CONNECT_ERROR: 'connect_error',
 
@@ -7,6 +8,10 @@ export const ADMIN_REALTIME_EVENTS = {
   TRIP_ASSIGNING_STARTED: 'trip:assigning_started',
   TRIP_ASSIGNMENT_OFFERED: 'trip:assignment:offered',
   TRIP_ASSIGNMENT_ACCEPTED: 'trip:assignment:accepted',
+  TRIP_ASSIGNMENT_REJECTED: 'trip:assignment:rejected',
+  TRIP_ASSIGNMENT_EXPIRED: 'trip:assignment:expired',
+  TRIP_ARRIVING_STARTED: 'trip:arriving_started',
+  TRIP_UPDATED: 'trip:updated',
   TRIP_DRIVER_ASSIGNED: 'trip:driver_assigned',
   TRIP_NO_DRIVERS_FOUND: 'trip:no_drivers_found',
   TRIP_DRIVER_EN_ROUTE: 'trip:driver_en_route',
@@ -21,7 +26,7 @@ export const ADMIN_REALTIME_EVENTS = {
 } as const;
 
 export type AdminRealtimeEventName =
-  typeof ADMIN_REALTIME_EVENTS[keyof typeof ADMIN_REALTIME_EVENTS];
+  (typeof ADMIN_REALTIME_EVENTS)[keyof typeof ADMIN_REALTIME_EVENTS];
 
 export type AdminRealtimeConnectionStatus =
   | 'idle'

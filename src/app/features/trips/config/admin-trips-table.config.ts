@@ -119,7 +119,7 @@ export function buildAdminTripsTableConfig(
         label: 'Reintentar matching',
         icon: 'sync',
         color: 'primary',
-        disabled: (trip) => !canRetryMatching(trip) || processingTripId === trip.id,
+        disabled: (trip) => !canRetryMatching(trip) || processingTripId !== null,
       },
     ],
 

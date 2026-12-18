@@ -5,7 +5,7 @@
   [actions]="cardActions()"
   (actionClick)="onCardAction($event)"
 >
-  @if (store.detailLoading()) {
+  @if (store.detailLoading() && !store.selectedTrip()) {
     <app-page-loader
       title="Cargando viaje..."
       description="Estamos obteniendo el estado actualizado del viaje."
@@ -224,6 +224,8 @@
           [actionSuccess]="store.actionSuccess()"
           (overrideStatus)="handleOverrideStatus(trip.id, $event)"
           (cancelTrip)="store.cancelTrip(trip.id, $event)"
+          (retryMatching)="store.retryMatching(trip.id, $event)"
+          (markNoDrivers)="store.markNoDrivers(trip.id, $event)"
           (sendMessage)="handleSendMessage(trip.id, $event)"
         />
       </aside>
