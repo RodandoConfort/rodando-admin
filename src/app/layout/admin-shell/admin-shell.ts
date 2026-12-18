@@ -13,10 +13,10 @@ import { AdminBreadcrumbs } from '../breadcrumbs/admin-breadcrumbs';
 import { ADMIN_NAVIGATION } from './admin-navigation.config';
 import { AuthStore } from '../../core/auth/auth.store';
 
-export type BreadcrumbItem = {
+export interface BreadcrumbItem {
   label: string;
   url: string;
-};
+}
 
 @Component({
   selector: 'app-admin-shell',

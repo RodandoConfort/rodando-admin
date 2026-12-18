@@ -9,11 +9,11 @@ import {
 
 export type AdminTheme = 'light' | 'dark';
 
-type AdminShellState = {
+interface AdminShellState {
   sidebarCollapsed: boolean;
   mobileSidebarOpen: boolean;
   theme: AdminTheme;
-};
+}
 
 const ADMIN_THEME_STORAGE_KEY = 'rodando-admin-theme';
 

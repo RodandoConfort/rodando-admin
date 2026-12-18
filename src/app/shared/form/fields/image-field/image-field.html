@@ -1,5 +1,5 @@
 <div class="image-field">
-  <label class="image-field__label">{{ field().label }}</label>
+  <span class="image-field__label">{{ field().label }}</span>
 
   <div class="image-field__content">
     <div class="image-field__preview">
@@ -22,12 +22,13 @@
           #imageInput
           class="image-field__input"
           type="file"
+          [attr.aria-label]="field().label"
           [accept]="field().accept ?? 'image/png,image/jpeg,image/webp'"
           (change)="onFileSelected($event)"
         />
 
         <div class="image-field__actions">
-          <button mat-stroked-button type="button" (click)="imageInput.click()">
+          <button mat-stroked-button type="button" [attr.aria-label]="'Seleccionar imagen: ' + field().label" (click)="imageInput.click()">
             Seleccionar imagen
           </button>
 

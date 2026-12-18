@@ -13,14 +13,6 @@ function getActiveTone(isActive: boolean): TableBadgeTone {
   return isActive ? 'success' : 'warning';
 }
 
-function formatLocation(location?: [number, number] | null): string {
-  if (!location) {
-    return '—';
-  }
-
-  return `${location[1]}, ${location[0]}`;
-}
-
 export function buildCashCollectionPointsTableConfig(
   query: CashCollectionPointsQuery,
   pagination: PaginationMeta,

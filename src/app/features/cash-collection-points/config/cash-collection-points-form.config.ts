@@ -1,30 +1,6 @@
-import { AbstractControl, ValidationErrors, Validators } from '@angular/forms';
+import { Validators } from '@angular/forms';
 
 import { DynamicFormConfig } from '../../../shared/form/form.types';
-
-function jsonObjectValidator(control: AbstractControl): ValidationErrors | null {
-  const value = control.value;
-
-  if (!value || typeof value !== 'string' || value.trim().length === 0) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(value);
-
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      return {
-        invalidJsonObject: true,
-      };
-    }
-
-    return null;
-  } catch {
-    return {
-      invalidJson: true,
-    };
-  }
-}
 
 export const CREATE_CASH_COLLECTION_POINT_FORM_CONFIG: DynamicFormConfig = {
   columns: 2,
@@ -96,18 +72,6 @@ export const CREATE_CASH_COLLECTION_POINT_FORM_CONFIG: DynamicFormConfig = {
     //   type: 'number',
     //   group: 'location',
     //   placeholder: 'Ej. 23.1136',
-    // },
-    // {
-    //   key: 'openingHoursJson',
-    //   label: 'Horario de atención',
-    //   type: 'textarea',
-    //   group: 'settings',
-    //   placeholder: '{ "monday": "08:00-17:00" }',
-    //   hint: 'Opcional. Debe ser un objeto JSON válido.',
-    //   validators: [
-    //     jsonObjectValidator,
-    //   ],
-    //   fullWidth: true,
     // },
     {
       key: 'isActive',

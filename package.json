@@ -7,7 +7,10 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "lint": "ng lint"
+    "lint": "ng lint",
+    "test:ci": "ng test --watch=false --browsers=ChromeHeadless --code-coverage",
+    "typecheck:test": "tsc --noEmit -p tsconfig.spec.json",
+    "verify": "npm run typecheck:test && npm run lint && npm run build && npm run test:ci"
   },
   "prettier": {
     "printWidth": 100,
@@ -23,15 +26,15 @@
   },
   "private": true,
   "dependencies": {
-    "@angular/animations": "^20.3.0",
+    "@angular/animations": "20.3.25",
     "@angular/cdk": "^20.2.14",
-    "@angular/common": "^20.3.0",
-    "@angular/compiler": "^20.3.0",
-    "@angular/core": "^20.3.0",
-    "@angular/forms": "^20.3.0",
+    "@angular/common": "20.3.25",
+    "@angular/compiler": "20.3.25",
+    "@angular/core": "20.3.25",
+    "@angular/forms": "20.3.25",
     "@angular/material": "^20.2.14",
-    "@angular/platform-browser": "^20.3.0",
-    "@angular/router": "^20.3.0",
+    "@angular/platform-browser": "20.3.25",
+    "@angular/router": "20.3.25",
     "@ngrx/operators": "^21.1.0",
     "@ngrx/signals": "^20.1.0",
     "date-fns": "^4.1.0",
@@ -46,9 +49,9 @@
     "zone.js": "~0.15.0"
   },
   "devDependencies": {
-    "@angular/build": "^20.3.13",
-    "@angular/cli": "^20.3.13",
-    "@angular/compiler-cli": "^20.3.0",
+    "@angular/build": "20.3.25",
+    "@angular/cli": "20.3.25",
+    "@angular/compiler-cli": "20.3.25",
     "@types/jasmine": "~5.1.0",
     "@types/leaflet": "1.9.20",
     "angular-eslint": "21.0.1",

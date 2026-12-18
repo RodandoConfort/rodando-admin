@@ -189,19 +189,13 @@ function getTripWarningForTable(trip: AdminTrip): {
   label: string;
   tone: 'warning' | 'danger';
 } | null {
-  const fareBreakdown = trip.fareBreakdown as
-    | {
-        admin_attention?: boolean;
-        requires_admin_attention?: boolean;
-        admin_incident?: { status?: string };
-      }
-    | null
-    | undefined;
+  const fareBreakdown = trip.fareBreakdown;
+  const incident = fareBreakdown?.['admin_incident'];
 
   if (
-    fareBreakdown?.admin_attention === true ||
-    fareBreakdown?.requires_admin_attention === true ||
-    fareBreakdown?.admin_incident?.status === 'open'
+    fareBreakdown?.['admin_attention'] === true ||
+    fareBreakdown?.['requires_admin_attention'] === true ||
+    (typeof incident === 'object' && incident !== null && 'status' in incident && incident.status === 'open')
   ) {
     return {
       label: 'Atención',

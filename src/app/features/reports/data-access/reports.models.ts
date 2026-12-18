@@ -201,10 +201,10 @@ export interface OperationsReportsData {
   driverActivity: DriverActivityHoursReport;
 }
 
-export const REPORT_PRESET_OPTIONS: Array<{
+export const REPORT_PRESET_OPTIONS: {
   label: string;
   value: ReportPreset;
-}> = [
+}[] = [
   { label: 'Hoy', value: 'today' },
   { label: 'Últimos 7 días', value: 'last_7_days' },
   { label: 'Últimos 30 días', value: 'last_30_days' },
@@ -213,10 +213,10 @@ export const REPORT_PRESET_OPTIONS: Array<{
   { label: 'Último año', value: 'last_year' },
 ];
 
-export const REPORT_GROUP_BY_OPTIONS: Array<{
+export const REPORT_GROUP_BY_OPTIONS: {
   label: string;
   value: ReportGroupBy;
-}> = [
+}[] = [
   { label: 'Día', value: 'day' },
   { label: 'Semana', value: 'week' },
   { label: 'Mes', value: 'month' },
