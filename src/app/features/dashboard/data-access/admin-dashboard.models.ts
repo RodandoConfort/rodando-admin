@@ -169,10 +169,10 @@ export interface AdminDashboardData {
   settlementDataQuality: SettlementDataQualityReport;
 }
 
-export const REPORT_PRESET_OPTIONS: Array<{
+export const REPORT_PRESET_OPTIONS: {
   label: string;
   value: ReportPreset;
-}> = [
+}[] = [
   { label: 'Hoy', value: 'today' },
   { label: 'Últimos 7 días', value: 'last_7_days' },
   { label: 'Últimos 30 días', value: 'last_30_days' },

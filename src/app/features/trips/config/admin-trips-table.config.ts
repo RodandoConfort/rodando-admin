@@ -36,12 +36,6 @@ function canRetryMatching(trip: AdminTrip): boolean {
   return ['pending', 'assigning', 'no_drivers_found'].includes(trip.currentStatus);
 }
 
-function canCancel(trip: AdminTrip): boolean {
-  return ['pending', 'assigning', 'accepted', 'arriving', 'in_progress'].includes(
-    trip.currentStatus,
-  );
-}
-
 export function buildAdminTripsTableConfig(
   query: AdminTripsQuery,
   pagination: PaginationMeta,
@@ -127,13 +121,6 @@ export function buildAdminTripsTableConfig(
         color: 'primary',
         disabled: (trip) => !canRetryMatching(trip) || processingTripId === trip.id,
       },
-      // {
-      //   key: 'cancel',
-      //   label: 'Cancelar',
-      //   icon: 'cancel',
-      //   color: 'danger',
-      //   disabled: (trip) => !canCancel(trip) || processingTripId === trip.id,
-      // },
     ],
 
     trackBy: (trip) => trip.id,
@@ -202,12 +189,13 @@ function getTripWarningForTable(trip: AdminTrip): {
   label: string;
   tone: 'warning' | 'danger';
 } | null {
-  const fareBreakdown = trip.fareBreakdown as any;
+  const fareBreakdown = trip.fareBreakdown;
+  const incident = fareBreakdown?.['admin_incident'];
 
   if (
-    fareBreakdown?.admin_attention === true ||
-    fareBreakdown?.requires_admin_attention === true ||
-    fareBreakdown?.admin_incident?.status === 'open'
+    fareBreakdown?.['admin_attention'] === true ||
+    fareBreakdown?.['requires_admin_attention'] === true ||
+    (typeof incident === 'object' && incident !== null && 'status' in incident && incident.status === 'open')
   ) {
     return {
       label: 'Atención',

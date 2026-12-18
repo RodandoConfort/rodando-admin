@@ -1,5 +1,4 @@
 import { AppRoutes } from '../../core/router/app-route-data.model';
-import { provideAdminDashboardEcharts } from './admin-dashboard-echarts.provider';
 
 import { DASHBOARD_PROVIDERS } from './dashboard.providers';
 
