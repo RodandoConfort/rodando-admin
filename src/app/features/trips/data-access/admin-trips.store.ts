@@ -1,5 +1,6 @@
-import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
-import { Subscription, finalize } from 'rxjs';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Subscription, finalize, interval } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { AdminTripsHttp } from './admin-trips-http.service';
 import {
@@ -9,7 +10,6 @@ import {
   AdminRetryMatchingPayload,
   AdminSendTripMessagePayload,
   AdminTrip,
-  AdminTripEvent,
   AdminTripsQuery,
   AdminTripsState,
   AdminTripWarning,
@@ -21,6 +21,7 @@ import { AuthStore } from '../../../core/auth/auth.store';
 import {
   ADMIN_REALTIME_EVENTS,
   AdminTripRealtimePayload,
+  AdminRealtimeEventName,
 } from '../../../core/realtime/admin-realtime.events';
 
 const DEFAULT_PAGINATION: PaginationMeta = {
@@ -89,6 +90,9 @@ export class AdminTripsStore {
   private readonly watchedTripId = signal<string | null>(null);
 
   private realtimeSubscriptions: Subscription[] = [];
+  private listRequest = 0;
+  private detailRequest = 0;
+  private eventsRequest = 0;
 
   readonly trips = computed(() => this.state().trips);
   readonly selectedTrip = computed(() => this.state().selectedTrip);
@@ -137,16 +141,17 @@ export class AdminTripsStore {
     const token = this.authStore.accessToken();
 
     if (!token) {
-      this.patchState({
-        realtimeStatus: 'error',
-        realtimeError: 'No hay token de autenticación para conectar WS.',
+      untracked(() => {
+        this.disconnectRealtime();
+        this.patchState({
+          realtimeStatus: 'error',
+          realtimeError: 'No hay token de autenticación para conectar WS.',
+        });
       });
-
-      this.disconnectRealtime();
       return;
     }
 
-    this.connectRealtime(token);
+    untracked(() => this.connectRealtime(token));
   });
 
   readonly warningTripsCount = computed(
@@ -283,6 +288,7 @@ export class AdminTripsStore {
   setStatusFilter(status: AdminTripsQuery['status']): void {
     this.patchQuery({
       status,
+      onlyActive: status ? null : true,
       page: 1,
     });
 
@@ -308,7 +314,9 @@ export class AdminTripsStore {
   }
 
   loadTripDetail(id: string): void {
+    const request = ++this.detailRequest;
     this.patchState({
+      selectedTrip: this.selectedTrip()?.id === id ? this.selectedTrip() : null,
       detailLoading: true,
       detailError: null,
     });
@@ -316,19 +324,20 @@ export class AdminTripsStore {
     this.http
       .getTripById(id)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.patchState({ detailLoading: false });
+          if (request === this.detailRequest) this.patchState({ detailLoading: false });
         }),
       )
       .subscribe({
         next: (trip) => {
+          if (request !== this.detailRequest) return;
           this.patchState({
             selectedTrip: trip,
           });
-
-          this.upsertTrip(trip);
         },
         error: (error) => {
+          if (request !== this.detailRequest) return;
           this.patchState({
             detailError: this.toErrorMessage(error),
           });
@@ -337,6 +346,7 @@ export class AdminTripsStore {
   }
 
   loadTripEvents(id: string): void {
+    const request = ++this.eventsRequest;
     this.patchState({
       eventsLoading: true,
       eventsError: null,
@@ -345,17 +355,20 @@ export class AdminTripsStore {
     this.http
       .getTripEvents(id)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.patchState({ eventsLoading: false });
+          if (request === this.eventsRequest) this.patchState({ eventsLoading: false });
         }),
       )
       .subscribe({
         next: (events) => {
+          if (request !== this.eventsRequest) return;
           this.patchState({
             events,
           });
         },
         error: (error) => {
+          if (request !== this.eventsRequest) return;
           this.patchState({
             eventsError: this.toErrorMessage(error),
           });
@@ -366,18 +379,18 @@ export class AdminTripsStore {
   watchTrip(id: string): void {
     const previousTripId = this.watchedTripId();
 
-    if (previousTripId && previousTripId !== id) {
+    if (previousTripId && previousTripId !== id && this.realtimeStatus() === 'connected') {
       this.realtime.leaveTripRoom(previousTripId);
     }
 
     this.watchedTripId.set(id);
-    this.realtime.joinTripRoom(id);
+    if (this.realtimeStatus() === 'connected') this.realtime.joinTripRoom(id);
   }
 
   unwatchTrip(): void {
     const tripId = this.watchedTripId();
 
-    if (tripId) {
+    if (tripId && this.realtimeStatus() === 'connected') {
       this.realtime.leaveTripRoom(tripId);
     }
 
@@ -409,6 +422,7 @@ export class AdminTripsStore {
   }
 
   sendMessage(tripId: string, payload: AdminSendTripMessagePayload): void {
+    if (this.actionLoading()) return;
     this.patchState({
       actionLoading: true,
       actionError: null,
@@ -419,6 +433,7 @@ export class AdminTripsStore {
     this.http
       .sendMessage(tripId, payload)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.patchState({
             actionLoading: false,
@@ -429,10 +444,10 @@ export class AdminTripsStore {
       .subscribe({
         next: () => {
           this.patchState({
-            actionSuccess: 'Mensaje enviado correctamente.',
+            actionSuccess: 'Mensaje registrado por el servidor; recepción no confirmada.',
           });
 
-          this.loadTripEvents(tripId);
+          if (this.selectedTrip()?.id === tripId) this.loadTripEvents(tripId);
         },
         error: (error) => {
           this.patchState({
@@ -450,6 +465,7 @@ export class AdminTripsStore {
   }
 
   private loadTrips(): void {
+    const request = ++this.listRequest;
     this.patchState({
       listLoading: true,
       listError: null,
@@ -458,18 +474,21 @@ export class AdminTripsStore {
     this.http
       .getTrips(this.query())
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.patchState({ listLoading: false });
+          if (request === this.listRequest) this.patchState({ listLoading: false });
         }),
       )
       .subscribe({
         next: (result) => {
+          if (request !== this.listRequest) return;
           this.patchState({
             trips: result.items,
             pagination: result.meta,
           });
         },
         error: (error) => {
+          if (request !== this.listRequest) return;
           this.patchState({
             listError: this.toErrorMessage(error),
           });
@@ -482,6 +501,7 @@ export class AdminTripsStore {
     request: () => ReturnType<AdminTripsHttp['retryMatching']>,
     successMessage: string,
   ): void {
+    if (this.actionLoading()) return;
     this.patchState({
       actionLoading: true,
       actionError: null,
@@ -491,6 +511,7 @@ export class AdminTripsStore {
 
     request()
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.patchState({
             actionLoading: false,
@@ -500,13 +521,17 @@ export class AdminTripsStore {
       )
       .subscribe({
         next: (trip) => {
+          const isSelected = this.selectedTrip()?.id === trip.id;
+          // An older detail response must not overwrite the successful command.
+          if (isSelected) this.detailRequest++;
           this.patchState({
-            selectedTrip: this.selectedTrip()?.id === trip.id ? trip : this.selectedTrip(),
+            ...(isSelected ? { selectedTrip: trip, detailLoading: false, detailError: null } : {}),
             actionSuccess: successMessage,
           });
 
-          this.upsertTrip(trip);
-          this.loadTripEvents(tripId);
+          // The backend owns filtering, pagination and total counts.
+          this.loadTrips();
+          if (this.selectedTrip()?.id === tripId) this.loadTripEvents(tripId);
         },
         error: (error) => {
           this.patchState({
@@ -533,6 +558,21 @@ export class AdminTripsStore {
           realtimeError:
             status === 'error' ? 'No se pudo conectar al canal realtime de administración.' : null,
         });
+        if (status === 'connected') {
+          const watched = this.watchedTripId();
+          if (watched) {
+            this.realtime.joinTripRoom(watched);
+            this.loadTripDetail(watched);
+            this.loadTripEvents(watched);
+          }
+          this.loadTrips();
+        }
+      }),
+    );
+    // Some backend lifecycle events target only the individual trip room.
+    this.realtimeSubscriptions.push(
+      interval(15000).subscribe(() => {
+        if (!this.listLoading()) this.loadTrips();
       }),
     );
 
@@ -541,6 +581,10 @@ export class AdminTripsStore {
     this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_ASSIGNMENT_OFFERED);
     this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_ASSIGNMENT_ACCEPTED);
     this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_DRIVER_ASSIGNED);
+    this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_ASSIGNMENT_REJECTED);
+    this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_ASSIGNMENT_EXPIRED);
+    this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_ARRIVING_STARTED);
+    this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_UPDATED);
     this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_NO_DRIVERS_FOUND);
     this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_DRIVER_EN_ROUTE);
     this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.TRIP_DRIVER_ARRIVED_PICKUP);
@@ -552,9 +596,9 @@ export class AdminTripsStore {
     this.bindRealtimeEvent(ADMIN_REALTIME_EVENTS.ADMIN_TRIP_MESSAGE_SENT);
   }
 
-  private bindRealtimeEvent(eventName: string): void {
+  private bindRealtimeEvent(eventName: AdminRealtimeEventName): void {
     this.realtimeSubscriptions.push(
-      this.realtime.on<AdminTripRealtimePayload>(eventName as never).subscribe((payload) => {
+      this.realtime.on<AdminTripRealtimePayload>(eventName).subscribe((payload) => {
         this.handleRealtimePayload(eventName, payload);
       }),
     );
@@ -591,9 +635,7 @@ export class AdminTripsStore {
       return;
     }
 
-    const selectedTrip = this.selectedTrip();
-
-    if (selectedTrip?.id === tripId) {
+    if (this.watchedTripId() === tripId) {
       this.loadTripDetail(tripId);
       this.loadTripEvents(tripId);
     }
@@ -624,19 +666,6 @@ export class AdminTripsStore {
     }
 
     this.realtimeSubscriptions = [];
-  }
-
-  private upsertTrip(trip: AdminTrip): void {
-    this.state.update((state) => {
-      const exists = state.trips.some((item) => item.id === trip.id);
-
-      return {
-        ...state,
-        trips: exists
-          ? state.trips.map((item) => (item.id === trip.id ? trip : item))
-          : [trip, ...state.trips],
-      };
-    });
   }
 
   overrideStatus(tripId: string, payload: AdminOverrideTripStatusPayload): void {

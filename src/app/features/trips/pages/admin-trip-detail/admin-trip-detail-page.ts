@@ -5,6 +5,7 @@ import {
   computed,
   effect,
   inject,
+  untracked,
 } from '@angular/core';
 import { DatePipe, JsonPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -24,11 +25,11 @@ import {
   AdminTripStop,
 } from '../../data-access/admin-trips.models';
 
-type TripWarning = {
+interface TripWarning {
   label: string;
   description: string;
   tone: 'warning' | 'danger';
-};
+}
 
 @Component({
   selector: 'app-admin-trip-detail-page',
@@ -91,15 +92,18 @@ export class AdminTripDetailPage {
       return;
     }
 
-    this.store.enterMonitor();
-    this.store.loadTripDetail(id);
-    this.store.loadTripEvents(id);
-    this.store.watchTrip(id);
+    untracked(() => {
+      this.store.enterMonitor();
+      this.store.loadTripDetail(id);
+      this.store.loadTripEvents(id);
+      this.store.watchTrip(id);
+    });
   });
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.store.unwatchTrip();
+      this.store.leaveMonitor();
     });
   }
 
@@ -136,42 +140,42 @@ export class AdminTripDetailPage {
   }
 
   hasDestination(trip: AdminTrip): boolean {
-  if (!['completed', 'cancelled'].includes(trip.currentStatus)) {
-    return false;
+    if (!['completed', 'cancelled'].includes(trip.currentStatus)) {
+      return false;
+    }
+
+    const directDestination = trip.destinationAddress?.trim();
+
+    if (directDestination) {
+      return true;
+    }
+
+    const lastStop = this.lastStop(trip);
+
+    return Boolean(lastStop?.address?.trim());
   }
 
-  const directDestination = trip.destinationAddress?.trim();
+  destinationLabel(trip: AdminTrip): string {
+    const directDestination = trip.destinationAddress?.trim();
 
-  if (directDestination) {
-    return true;
+    if (directDestination) {
+      return directDestination;
+    }
+
+    const lastStop = this.lastStop(trip);
+
+    return lastStop?.address?.trim() || 'Destino no registrado';
   }
 
-  const lastStop = this.lastStop(trip);
+  private lastStop(trip: AdminTrip): AdminTripStop | null {
+    if (!Array.isArray(trip.stops) || trip.stops.length === 0) {
+      return null;
+    }
 
-  return Boolean(lastStop?.address?.trim());
-}
-
-destinationLabel(trip: AdminTrip): string {
-  const directDestination = trip.destinationAddress?.trim();
-
-  if (directDestination) {
-    return directDestination;
+    return [...trip.stops].sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0))[
+      trip.stops.length - 1
+    ];
   }
-
-  const lastStop = this.lastStop(trip);
-
-  return lastStop?.address?.trim() || 'Destino no registrado';
-}
-
-private lastStop(trip: AdminTrip): AdminTripStop | null {
-  if (!Array.isArray(trip.stops) || trip.stops.length === 0) {
-    return null;
-  }
-
-  return [...trip.stops].sort(
-    (a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0),
-  )[trip.stops.length - 1];
-}
 
   goBack(): void {
     this.store.unwatchTrip();

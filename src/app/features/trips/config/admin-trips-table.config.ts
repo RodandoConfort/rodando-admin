@@ -36,12 +36,6 @@ function canRetryMatching(trip: AdminTrip): boolean {
   return ['pending', 'assigning', 'no_drivers_found'].includes(trip.currentStatus);
 }
 
-function canCancel(trip: AdminTrip): boolean {
-  return ['pending', 'assigning', 'accepted', 'arriving', 'in_progress'].includes(
-    trip.currentStatus,
-  );
-}
-
 export function buildAdminTripsTableConfig(
   query: AdminTripsQuery,
   pagination: PaginationMeta,
@@ -125,15 +119,8 @@ export function buildAdminTripsTableConfig(
         label: 'Reintentar matching',
         icon: 'sync',
         color: 'primary',
-        disabled: (trip) => !canRetryMatching(trip) || processingTripId === trip.id,
+        disabled: (trip) => !canRetryMatching(trip) || processingTripId !== null,
       },
-      // {
-      //   key: 'cancel',
-      //   label: 'Cancelar',
-      //   icon: 'cancel',
-      //   color: 'danger',
-      //   disabled: (trip) => !canCancel(trip) || processingTripId === trip.id,
-      // },
     ],
 
     trackBy: (trip) => trip.id,
@@ -202,7 +189,14 @@ function getTripWarningForTable(trip: AdminTrip): {
   label: string;
   tone: 'warning' | 'danger';
 } | null {
-  const fareBreakdown = trip.fareBreakdown as any;
+  const fareBreakdown = trip.fareBreakdown as
+    | {
+        admin_attention?: boolean;
+        requires_admin_attention?: boolean;
+        admin_incident?: { status?: string };
+      }
+    | null
+    | undefined;
 
   if (
     fareBreakdown?.admin_attention === true ||

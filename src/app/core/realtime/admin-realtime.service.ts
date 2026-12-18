@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { io, Socket } from 'socket.io-client';
 
@@ -14,6 +14,7 @@ import {
 })
 export class AdminRealtimeService {
   private socket: Socket | null = null;
+  private ready = false;
 
   connect(token: string): void {
     this.disconnect();
@@ -33,6 +34,15 @@ export class AdminRealtimeService {
       reconnectionDelayMax: 5000,
     });
 
+    this.socket.on(ADMIN_REALTIME_EVENTS.HELLO, () => {
+      this.ready = true;
+    });
+    this.socket.on(ADMIN_REALTIME_EVENTS.DISCONNECT, () => {
+      this.ready = false;
+    });
+    this.socket.on(ADMIN_REALTIME_EVENTS.CONNECT_ERROR, () => {
+      this.ready = false;
+    });
     this.socket.connect();
   }
 
@@ -44,14 +54,15 @@ export class AdminRealtimeService {
     this.socket.removeAllListeners();
     this.socket.disconnect();
     this.socket = null;
+    this.ready = false;
   }
 
   joinTripRoom(tripId: string): void {
-    this.socket?.emit('admin:trip:join', { tripId });
+    if (this.ready) this.socket?.emit('admin:trip:join', { tripId });
   }
 
   leaveTripRoom(tripId: string): void {
-    this.socket?.emit('admin:trip:leave', { tripId });
+    if (this.ready) this.socket?.emit('admin:trip:leave', { tripId });
   }
 
   on<TPayload>(eventName: AdminRealtimeEventName): Observable<TPayload> {
@@ -89,14 +100,14 @@ export class AdminRealtimeService {
       const onDisconnect = () => observer.next('disconnected');
       const onConnectError = () => observer.next('error');
 
-      observer.next(socket.connected ? 'connected' : 'connecting');
+      observer.next(this.ready ? 'connected' : 'connecting');
 
-      socket.on(ADMIN_REALTIME_EVENTS.CONNECT, onConnect);
+      socket.on(ADMIN_REALTIME_EVENTS.HELLO, onConnect);
       socket.on(ADMIN_REALTIME_EVENTS.DISCONNECT, onDisconnect);
       socket.on(ADMIN_REALTIME_EVENTS.CONNECT_ERROR, onConnectError);
 
       return () => {
-        socket.off(ADMIN_REALTIME_EVENTS.CONNECT, onConnect);
+        socket.off(ADMIN_REALTIME_EVENTS.HELLO, onConnect);
         socket.off(ADMIN_REALTIME_EVENTS.DISCONNECT, onDisconnect);
         socket.off(ADMIN_REALTIME_EVENTS.CONNECT_ERROR, onConnectError);
       };

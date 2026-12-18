@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { AdminTripsStore } from '../data-access/admin-trips.store';
@@ -137,6 +145,7 @@ export class AdminTripsMonitorPage {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly tableConfig = computed(() =>
     buildAdminTripsTableConfig(
@@ -172,8 +181,12 @@ export class AdminTripsMonitorPage {
   });
 
   private readonly enterPageEffect = effect(() => {
-    this.store.enterMonitor();
+    untracked(() => this.store.enterMonitor());
   });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.store.leaveMonitor());
+  }
 
   onCardAction(actionKey: string): void {
     if (actionKey === 'refresh') {
@@ -196,12 +209,7 @@ export class AdminTripsMonitorPage {
     }
 
     if (actionKey === 'retry_matching') {
-      this.store.retryMatching(item.id, {
-        reason: 'Reintento manual desde monitor administrativo.',
-        searchRadiusMeters: 5000,
-        maxCandidates: 10,
-        offerTtlSeconds: 20,
-      });
+      this.goToDetail(item);
 
       return;
     }
