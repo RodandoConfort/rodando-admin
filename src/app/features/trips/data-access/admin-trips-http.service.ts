@@ -1,5 +1,4 @@
 import { Injectable, inject } from '@angular/core';
-import { map } from 'rxjs';
 
 import {
   AdminCancelTripPayload,
@@ -9,6 +8,7 @@ import {
   AdminSendTripMessagePayload,
   AdminTrip,
   AdminTripEvent,
+  AdminTripMessageReceipt,
   AdminTripsQuery,
 } from './admin-trips.models';
 
@@ -63,13 +63,12 @@ export class AdminTripsHttp {
     );
   }
 
+  /** The HTTP receipt acknowledges dispatch registration, not delivery. */
   sendMessage(id: string, payload: AdminSendTripMessagePayload) {
-    return this.api
-      .post<
-        unknown,
-        AdminSendTripMessagePayload
-      >(`${ADMIN_TRIPS_URL}/${id}/actions/send-message`, payload)
-      .pipe(map((result) => result.data));
+    return this.api.postData<AdminTripMessageReceipt, AdminSendTripMessagePayload>(
+      `${ADMIN_TRIPS_URL}/${id}/actions/send-message`,
+      payload,
+    );
   }
 
   private buildQueryParams(query: AdminTripsQuery): QueryParams | undefined {

@@ -87,6 +87,7 @@ export interface AdminOverrideTripStatusPayload {
   internalNote?: string | null;
   actualDistanceKm?: number | null;
   actualDurationMin?: number | null;
+  /** Optional expected canonical fare; mismatch is rejected with HTTP 409. */
   fareTotal?: number | null;
 }
 
@@ -153,6 +154,12 @@ export type AdminTripMessageTarget = 'passenger' | 'driver' | 'both';
 export interface AdminSendTripMessagePayload {
   target: AdminTripMessageTarget;
   message: string;
+}
+
+/** A04 dispatch receipt; this is not confirmation of delivery to a participant. */
+export interface AdminTripMessageReceipt {
+  tripId: string;
+  target: AdminTripMessageTarget;
 }
 
 export interface AdminTripsState {

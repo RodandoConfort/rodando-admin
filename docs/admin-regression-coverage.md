@@ -50,3 +50,71 @@ Keep issue #14 open until those gaps and the global quality gate are resolved.
   They must be resolved before merging; this test-only increment does not change production behavior.
 - Integration with PR #16 and DEV acceptance pending. No production deploy.
 
+
+## A05 — Administrative trips contract regression (issue #20)
+
+Administrative baseline: develop `d7931a98` (PR #16 integrated).
+Backend contract baseline: A04, `a4533584` (RodandoConfort/rodando-backend#88).
+The earlier counts and dependency notes above are historical; A05 uses the
+aligned Angular lockfile from develop. No dependency, CI or backend changes.
+
+| Block | Coverage and protection | Evidence |
+| --- | --- | --- |
+| A05.1 | GET list/detail/events; combined filters, trimmed `q`, explicit boolean strings, pagination metadata, five POST routes, zero-valued completion inputs, typed message receipt | `admin-trips-http.service.spec.ts` |
+| A05.2 | Complete source/target matrix with and without driver; dedicated cancel, retry and no-driver actions; confirmation and busy guards; audited payloads | `admin-trip-actions-panel.spec.ts` |
+| A05.3 | Authorized `hello` readiness; disconnect/error/reconnect; token rotation, room switching, repeated joins, subscription teardown and event bursts | `admin-realtime.service.spec.ts`, `admin-trips.store.spec.ts` |
+| A05.4 | Latest query/detail/timeline wins, overlapping commands suppressed, stale responses ignored, guard-level 401 refresh/failure, 403/409 without replay, 409 snapshot reconciliation | `admin-trips-http.service.spec.ts`, `admin-trips.store.spec.ts` |
+| A05.5 | All recipient combinations, trimmed nonblank text, length limits, historical trip messaging, missing participants, busy guards, receipt without delivery claim | `admin-trip-actions-panel.spec.ts`, `admin-trips-http.service.spec.ts`, `admin-trips.store.spec.ts` |
+| A05.6 | Contract notes, test matrix, evidence and remaining live validation | This document |
+
+### A04 contract reconciliation
+
+- Active trips: pending, assigning, accepted, arriving, in progress. Explicit
+  status and active/stuck filters intersect on the server; the monitor clears
+  active-only when a specific status is selected. False or omitted booleans
+  do not activate the filter. Pagination and totals remain server-owned.
+- The generic override UI enables assigning from pending/no-drivers without a
+  driver, arriving from accepted with a driver, in progress from accepted or
+  arriving with a driver, and completed from in progress with a driver.
+  Repeating matching while assigning uses its dedicated retry command.
+  Cancellation and no-drivers use their existing dedicated endpoints.
+- The UI keeps its existing minimum three-character reason/message rule
+  (stricter than the backend's nonblank constraint). Completion inputs are
+  optional, finite and nonnegative. Expected fare is not an arbitrary price
+  override; the backend calculates the canonical fare and may reject a mismatch
+  with 409. Cancellation and settlement are exclusively backend operations.
+- Messages require the selected participant(s). A04 does not forbid messages
+  on terminal trips, so availability of the recipients, not lifecycle state,
+  determines messaging eligibility. HTTP success confirms dispatch registration,
+  not device receipt or read status.
+- The admin Socket.IO namespace becomes ready only after server `hello`.
+  Retain the watched room across token refresh, avoid duplicate joins, and
+  reload authoritative HTTP snapshots on reconnect. A bounded 50 ms event
+  burst window coalesces refreshes without dropping lifecycle changes, using
+  the watched trip at execution time. Periodic list fallback remains unchanged.
+- 401 is handled by the existing auth interceptor (one refresh/replay after
+  guard rejection, or redirect on refresh failure). The trip store never
+  automatically replays a failed command; 403 remains rejected, 409 refreshes
+  list and the current matching detail/timeline for operator review.
+
+### Validation — 2026-12-18
+
+- Aligned lockfile installed with `npm ci --ignore-scripts --no-fund --no-audit`
+  in the isolated Linux environment; no manifest changes.
+- `npm run typecheck:test`: PASS.
+- `npm run lint`: PASS, zero lint errors.
+- `npm run build`: PASS; existing initial bundle budget and Leaflet CommonJS
+  warnings remain.
+- `npm run test:ci`: **138/138 PASS**, Chromium Headless 158, including 20
+  additional regression tests compared with the 118-test baseline. Chromium
+  was provided externally to the project; no browser dependency was added.
+- Global instrumented coverage: statements 54.06%, branches 45.42%,
+  functions 37.21%, lines 53.80%. This is not full-source coverage.
+- Changed TypeScript files checked with the project's Prettier.
+
+No live API, database writes, real WebSocket server, passenger/driver delivery
+acknowledgements, or deployment were exercised. These tests cover client
+bindings and HTTP responses with deterministic doubles; real cross-client
+trip lifecycle and DEV acceptance remain separate verification. Keep #14 open
+for broader regression gaps. No production integration is authorized by this
+evidence alone.

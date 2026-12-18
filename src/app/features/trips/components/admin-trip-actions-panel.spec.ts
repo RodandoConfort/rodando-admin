@@ -1,6 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AdminTripActionsPanel } from './admin-trip-actions-panel';
-import { AdminTrip } from '../data-access/admin-trips.models';
+import {
+  AdminTrip,
+  AdminTripStatus,
+  AdminTripMessageTarget,
+} from '../data-access/admin-trips.models';
 
 const trip: AdminTrip = {
   id: 'trip-1',
@@ -78,5 +82,128 @@ describe('AdminTripActionsPanel', () => {
     expect(panel.canCancel()).toBeFalse();
     panel.message.set('x'.repeat(1001));
     expect(panel.canSendMessage()).toBeFalse();
+  });
+  it('matches the A04 transition matrix with and without an assigned driver', () => {
+    const statuses: AdminTripStatus[] = [
+      'pending',
+      'assigning',
+      'accepted',
+      'arriving',
+      'in_progress',
+      'completed',
+      'cancelled',
+      'no_drivers_found',
+    ];
+    const allowed: Partial<Record<AdminTripStatus, AdminTripStatus[]>> = {
+      accepted: ['arriving', 'in_progress'],
+      arriving: ['in_progress'],
+      in_progress: ['completed'],
+      pending: ['assigning'],
+      no_drivers_found: ['assigning'],
+    };
+    for (const currentStatus of statuses) {
+      for (const driverId of [undefined, 'driver-1']) {
+        fixture.componentRef.setInput('trip', { ...trip, currentStatus, driverId });
+        for (const target of statuses) {
+          panel.targetStatusControl.setValue(target);
+          const expected =
+            (allowed[currentStatus]?.includes(target) ?? false) &&
+            (target === 'assigning' ? !driverId : !!driverId);
+          expect(panel.canOverrideStatus())
+            .withContext(currentStatus + ' -> ' + target + ' / ' + driverId)
+            .toBe(expected);
+          const option = panel.targetStatusField().options?.find((item) => item.value === target);
+          if (option) expect(option.disabled).toBe(!expected);
+        }
+        expect(panel.canCancel()).toBe(
+          ['pending', 'assigning', 'accepted', 'arriving', 'in_progress'].includes(currentStatus),
+        );
+        expect(panel.canRetryMatching()).toBe(
+          ['pending', 'assigning', 'no_drivers_found'].includes(currentStatus),
+        );
+        expect(panel.canMarkNoDrivers()).toBe(
+          !driverId && ['pending', 'assigning'].includes(currentStatus),
+        );
+      }
+    }
+  });
+
+  it('emits trimmed audited payloads only when confirmed and not busy', () => {
+    fixture.componentRef.setInput('trip', {
+      ...trip,
+      currentStatus: 'in_progress',
+      driverId: 'driver-1',
+    });
+    panel.targetStatusControl.setValue('completed');
+    panel.reason.set('  Incident  ');
+    panel.internalNote.set('  Audit  ');
+    panel.actualDistanceKm.set(0);
+    panel.actualDurationMin.set(12);
+    panel.fareTotal.set(50);
+    const emitted = spyOn(panel.overrideStatus, 'emit');
+    const confirm = spyOn(window, 'confirm').and.returnValue(false);
+    panel.confirmOverride();
+    expect(emitted).not.toHaveBeenCalled();
+    confirm.and.returnValue(true);
+    fixture.componentRef.setInput('actionLoading', true);
+    panel.confirmOverride();
+    expect(emitted).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('actionLoading', false);
+    panel.confirmOverride();
+    expect(emitted).toHaveBeenCalledOnceWith({
+      targetStatus: 'completed',
+      reason: 'Incident',
+      internalNote: 'Audit',
+      actualDistanceKm: 0,
+      actualDurationMin: 12,
+      fareTotal: 50,
+    });
+    fixture.componentRef.setInput('trip', trip);
+    const noDrivers = spyOn(panel.markNoDrivers, 'emit');
+    const retry = spyOn(panel.retryMatching, 'emit');
+    panel.confirmNoDrivers();
+    panel.requestRetryMatching();
+    expect(noDrivers).toHaveBeenCalledOnceWith({ reason: 'Incident', internalNote: 'Audit' });
+    expect(retry).toHaveBeenCalledOnceWith({ reason: 'Incident' });
+  });
+
+  it('enforces recipient availability for all message targets, including historical trips', () => {
+    const emitted = spyOn(panel.sendMessage, 'emit');
+    const targets: AdminTripMessageTarget[] = ['passenger', 'driver', 'both'];
+    panel.message.set('  Contact support  ');
+    for (const passengerId of ['', 'passenger-1']) {
+      for (const driverId of [undefined, 'driver-1']) {
+        fixture.componentRef.setInput('trip', {
+          ...trip,
+          currentStatus: 'completed',
+          passengerId,
+          driverId,
+        });
+        for (const target of targets) {
+          panel.messageTargetControl.setValue(target);
+          const allowed =
+            target === 'passenger'
+              ? !!passengerId
+              : target === 'driver'
+                ? !!driverId
+                : !!passengerId && !!driverId;
+          expect(panel.canSendMessage()).toBe(allowed);
+          emitted.calls.reset();
+          panel.requestMessage();
+          if (allowed)
+            expect(emitted).toHaveBeenCalledOnceWith({ target, message: 'Contact support' });
+          else expect(emitted).not.toHaveBeenCalled();
+        }
+      }
+    }
+    panel.message.set('   ');
+    expect(panel.canSendMessage()).toBeFalse();
+    panel.reason.set('   ');
+    expect(panel.validReason()).toBeFalse();
+    panel.message.set('Contact support');
+    fixture.componentRef.setInput('actionLoading', true);
+    emitted.calls.reset();
+    panel.requestMessage();
+    expect(emitted).not.toHaveBeenCalled();
   });
 });

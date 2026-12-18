@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, InjectionToken, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { io, Socket } from 'socket.io-client';
 
@@ -9,10 +9,17 @@ import {
   AdminRealtimeEventName,
 } from './admin-realtime.events';
 
+/** Factory seam for deterministic transport tests without a live WebSocket server. */
+export const ADMIN_SOCKET_FACTORY = new InjectionToken<typeof io>('ADMIN_SOCKET_FACTORY', {
+  providedIn: 'root',
+  factory: () => io,
+});
+
 @Injectable({
   providedIn: 'root',
 })
 export class AdminRealtimeService {
+  private readonly socketFactory = inject(ADMIN_SOCKET_FACTORY);
   private socket: Socket | null = null;
   private ready = false;
 
@@ -21,7 +28,7 @@ export class AdminRealtimeService {
 
     const namespaceUrl = `${environment.wsBaseUrl}/admin`;
 
-    this.socket = io(namespaceUrl, {
+    this.socket = this.socketFactory(namespaceUrl, {
       auth: {
         token,
       },
