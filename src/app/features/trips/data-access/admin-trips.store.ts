@@ -9,7 +9,6 @@ import {
   AdminRetryMatchingPayload,
   AdminSendTripMessagePayload,
   AdminTrip,
-  AdminTripEvent,
   AdminTripsQuery,
   AdminTripsState,
   AdminTripWarning,

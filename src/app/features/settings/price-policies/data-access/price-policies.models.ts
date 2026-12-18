@@ -4,16 +4,16 @@ export enum PricePolicyScopeType {
   ZONE = 'ZONE',
 }
 
-export type PricePolicyConditions = {
+export interface PricePolicyConditions {
   days_of_week?: number[];
   time_ranges?: { start: string; end: string }[];
   dates?: string[];
   date_ranges?: { from: string; to: string }[];
   exclude_dates?: string[];
-};
+}
 
 /** Stored factors are normalized only when factor_unit is explicitly MULTIPLIER. */
-export type PricePolicyPrice = {
+export interface PricePolicyPrice {
   combination_mode?: PolicyCombinationMode;
   factor_unit?: 'MULTIPLIER';
   base_fare?: number;
@@ -38,7 +38,7 @@ export type PricePolicyPrice = {
   hour_multiplier?: number;
 
   cap?: number;
-};
+}
 
 export interface PricePolicyRelation {
   id: string;
@@ -92,8 +92,7 @@ export interface CreatePricePolicyPayload {
   updatedBy?: string | null;
 }
 
-export interface UpdatePricePolicyPayload
-  extends Partial<CreatePricePolicyPayload> {}
+export type UpdatePricePolicyPayload = Partial<CreatePricePolicyPayload>;
 
 export interface PricePolicyFormValue extends Record<string, unknown> {
   name: string;

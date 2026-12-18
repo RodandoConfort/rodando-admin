@@ -223,7 +223,7 @@ export class ReportsDriversPage {
     return name?.trim() || id.slice(0, 8);
   }
 
-  private average(values: Array<number | null | undefined>): number {
+  private average(values: (number | null | undefined)[]): number {
     const validValues = values
       .map((value) => Number(value ?? 0))
       .filter((value) => Number.isFinite(value));

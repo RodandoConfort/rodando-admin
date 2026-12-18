@@ -1,5 +1,5 @@
 <div class="file-field">
-  <label class="file-field__label">{{ field().label }}</label>
+  <span class="file-field__label">{{ field().label }}</span>
 
   <div class="file-field__dropzone">
     <mat-icon class="file-field__icon">description</mat-icon>
@@ -20,13 +20,14 @@
       #fileInput
       class="file-field__input"
       type="file"
+      [attr.aria-label]="field().label"
       [accept]="field().accept ?? ''"
       [multiple]="field().multiple ?? false"
       (change)="onFileSelected($event)"
     />
 
     <div class="file-field__actions">
-      <button mat-stroked-button type="button" (click)="fileInput.click()">
+      <button mat-stroked-button type="button" [attr.aria-label]="'Buscar archivo: ' + field().label" (click)="fileInput.click()">
         Buscar archivo
       </button>
 

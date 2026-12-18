@@ -24,11 +24,11 @@ import {
   AdminTripStop,
 } from '../../data-access/admin-trips.models';
 
-type TripWarning = {
+interface TripWarning {
   label: string;
   description: string;
   tone: 'warning' | 'danger';
-};
+}
 
 @Component({
   selector: 'app-admin-trip-detail-page',
