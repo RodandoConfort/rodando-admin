@@ -415,6 +415,7 @@ export class AdminTripsStore {
   retryMatching(tripId: string, payload: AdminRetryMatchingPayload): void {
     this.runTripAction(
       tripId,
+      'retry_matching',
       () => this.http.retryMatching(tripId, payload),
       'Reintento de matching ejecutado.',
     );
@@ -423,6 +424,7 @@ export class AdminTripsStore {
   markNoDrivers(tripId: string, payload: AdminMarkNoDriversPayload): void {
     this.runTripAction(
       tripId,
+      'mark_no_drivers',
       () => this.http.markNoDrivers(tripId, payload),
       'Viaje marcado como sin conductores disponibles.',
     );
@@ -431,6 +433,7 @@ export class AdminTripsStore {
   cancelTrip(tripId: string, payload: AdminCancelTripPayload): void {
     this.runTripAction(
       tripId,
+      'cancel',
       () => this.http.cancelTrip(tripId, payload),
       'Viaje cancelado por administración.',
     );
@@ -445,6 +448,12 @@ export class AdminTripsStore {
       processingTripId: tripId,
     });
 
+    console.info('[admin-trip]', {
+      tripId,
+      action: 'send_message',
+      target: payload.target,
+      phase: 'start',
+    });
     this.http
       .sendMessage(tripId, payload)
       .pipe(
@@ -458,6 +467,7 @@ export class AdminTripsStore {
       )
       .subscribe({
         next: () => {
+          console.info('[admin-trip]', { tripId, action: 'send_message', phase: 'success' });
           this.patchState({
             actionSuccess: 'Mensaje registrado por el servidor; recepción no confirmada.',
           });
@@ -465,7 +475,7 @@ export class AdminTripsStore {
           if (this.detailTripId === tripId) this.loadTripEvents(tripId);
         },
         error: (error) => {
-          this.handleActionError(tripId, error);
+          this.handleActionError(tripId, 'send_message', error);
         },
       });
   }
@@ -511,6 +521,7 @@ export class AdminTripsStore {
 
   private runTripAction(
     tripId: string,
+    action: string,
     request: () => ReturnType<AdminTripsHttp['retryMatching']>,
     successMessage: string,
   ): void {
@@ -522,6 +533,7 @@ export class AdminTripsStore {
       processingTripId: tripId,
     });
 
+    console.info('[admin-trip]', { tripId, action, phase: 'start' });
     request()
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -534,6 +546,12 @@ export class AdminTripsStore {
       )
       .subscribe({
         next: (trip) => {
+          console.info('[admin-trip]', {
+            tripId,
+            action,
+            phase: 'success',
+            status: trip.currentStatus,
+          });
           const isSelected = this.detailTripId === trip.id;
           // An older detail response must not overwrite the successful command.
           if (isSelected) this.detailRequest++;
@@ -547,7 +565,7 @@ export class AdminTripsStore {
           if (this.detailTripId === tripId) this.loadTripEvents(tripId);
         },
         error: (error) => {
-          this.handleActionError(tripId, error);
+          this.handleActionError(tripId, action, error);
         },
       });
   }
@@ -658,7 +676,15 @@ export class AdminTripsStore {
   }
 
   /** A conflict means the local snapshot may be stale; never repeat the mutation. */
-  private handleActionError(tripId: string, error: unknown): void {
+  private handleActionError(tripId: string, action: string, error: unknown): void {
+    const status =
+      typeof error === 'object' &&
+      error !== null &&
+      'status' in error &&
+      typeof error.status === 'number'
+        ? error.status
+        : null;
+    console.warn('[admin-trip]', { tripId, action, phase: 'failure', status });
     const conflict =
       typeof error === 'object' && error !== null && 'status' in error && error.status === 409;
     this.patchState({
@@ -706,6 +732,7 @@ export class AdminTripsStore {
   overrideStatus(tripId: string, payload: AdminOverrideTripStatusPayload): void {
     this.runTripAction(
       tripId,
+      'override_status',
       () => this.http.overrideStatus(tripId, payload),
       'Estado del viaje actualizado por administración.',
     );
