@@ -137,3 +137,25 @@ evidence alone.
   and send to passenger, conductor and both; inspect device push and notification
   history, admin timeline and diagnostic logs. Do not retry a failed mutation
   automatically. No mobile, CI or dependency change.
+
+## A06 follow-up — themed administrative confirmations (#24)
+
+- Operational message acknowledgement uses existing surface, text and primary
+  tokens (neutral surface, red accent); it is still an HTTP acknowledgement
+  rather than device delivery confirmation. Errors retain separate alert semantics.
+- Cancellation, exceptional correction and no-drivers now use the shared
+  Angular Material confirmation dialog; native browser prompts are removed.
+  The dialog uses scoped Rodando tokens for light/dark themes, defaults focus
+  to the safe return action and treats Escape/backdrop as dismissal.
+- Confirmation is asynchronous: only explicit acceptance may emit the
+  existing payload. Duplicate dialogs, changed trip identity/status/driver,
+  changed payload, pending HTTP actions and component destruction are guarded.
+- Regression coverage: confirm/decline/dismiss, all three lifecycle actions,
+  duplicate dialog prevention, stale realtime state, changed reason, busy
+  state, destroyed component and accessible acknowledgement; Material dialog
+  harness checks title/content and both button results.
+- Validation: typecheck, lint and production build passed in the isolated
+  environment. Existing initial bundle budget and Leaflet CommonJS warnings
+  remain. Karma compiled but could not launch Chromium because the executable
+  was unavailable; local browser regression and DEV visual acceptance remain
+  pending. No API, database, dependencies, CI or mobile changes.

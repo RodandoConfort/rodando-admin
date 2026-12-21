@@ -1,19 +1,26 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 
+import {
+  ConfirmationDialog,
+  ConfirmationDialogData,
+} from '../../../shared/components/confirmation-dialog/confirmation-dialog';
 import { SelectField } from '../../../shared/form/fields/select-field/select-field';
 import { DynamicFieldConfig } from '../../../shared/form/form.types';
 
@@ -302,27 +309,16 @@ import {
     }
 
     .admin-trip-actions__error {
-      color: var(--app-danger);
-      background: #fef2f2;
-      border: 1px solid #fecaca;
+      color: var(--app-text);
+      background: var(--app-primary-soft);
+      border: 1px solid color-mix(in srgb, var(--app-danger) 45%, var(--app-border));
     }
 
     .admin-trip-actions__success {
-      color: #166534;
-      background: #f0fdf4;
-      border: 1px solid #bbf7d0;
-    }
-
-    html[data-theme='dark'] .admin-trip-actions__error {
-      color: #fca5a5;
-      background: rgb(220 38 38 / 12%);
-      border-color: rgb(248 113 113 / 28%);
-    }
-
-    html[data-theme='dark'] .admin-trip-actions__success {
-      color: #86efac;
-      background: rgb(22 163 74 / 12%);
-      border-color: rgb(74 222 128 / 28%);
+      color: var(--app-text);
+      background: var(--app-surface-2);
+      border: 1px solid var(--app-border);
+      border-inline-start: 3px solid var(--app-primary);
     }
 
     @media (max-width: 760px) {
@@ -339,6 +335,10 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminTripActionsPanel {
+  private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
+  private confirmationRef: MatDialogRef<ConfirmationDialog, boolean> | null = null;
+
   readonly trip = input.required<AdminTrip>();
   readonly actionLoading = input(false);
   readonly actionError = input<string | null>(null);
@@ -470,36 +470,95 @@ export class AdminTripActionsPanel {
 
   /** Explicit confirmation before an exceptional lifecycle change. */
   confirmOverride(): void {
-    if (
-      this.canOverrideStatus() &&
-      !this.actionLoading() &&
-      window.confirm('¿Confirmas la corrección excepcional del estado del viaje?')
-    ) {
-      const payload = this.buildOverridePayload();
-      if (payload) this.overrideStatus.emit(payload);
-    }
+    if (!this.canOverrideStatus() || this.actionLoading()) return;
+    const payload = this.buildOverridePayload();
+    if (!payload) return;
+
+    this.confirmAction(
+      {
+        title: 'Corregir estado del viaje',
+        message: '¿Confirmas la corrección excepcional del estado del viaje?',
+        confirmLabel: 'Aplicar corrección',
+      },
+      () =>
+        this.canOverrideStatus() &&
+        JSON.stringify(this.buildOverridePayload()) === JSON.stringify(payload),
+      () => this.overrideStatus.emit(payload),
+    );
   }
 
   /** Cancellation uses the audited backend endpoint, never a generic override. */
   confirmCancel(): void {
-    if (
-      this.canCancel() &&
-      !this.actionLoading() &&
-      window.confirm('¿Confirmas cancelar este viaje? Esta acción no se puede deshacer.')
-    ) {
-      this.cancelTrip.emit(this.buildCancelPayload());
-    }
+    if (!this.canCancel() || this.actionLoading()) return;
+    const payload = this.buildCancelPayload();
+    this.confirmAction(
+      {
+        title: 'Cancelar viaje',
+        message: '¿Confirmas cancelar este viaje? Esta acción no se puede deshacer.',
+        confirmLabel: 'Cancelar viaje',
+      },
+      () =>
+        this.canCancel() && JSON.stringify(this.buildCancelPayload()) === JSON.stringify(payload),
+      () => this.cancelTrip.emit(payload),
+    );
   }
 
   confirmNoDrivers(): void {
-    if (
-      this.canMarkNoDrivers() &&
-      !this.actionLoading() &&
-      window.confirm('¿Confirmas detener la búsqueda y marcar el viaje sin conductores?')
-    ) {
-      this.markNoDrivers.emit(this.buildCancelPayload());
-    }
+    if (!this.canMarkNoDrivers() || this.actionLoading()) return;
+    const payload = this.buildCancelPayload();
+    this.confirmAction(
+      {
+        title: 'Marcar sin conductores',
+        message: '¿Confirmas detener la búsqueda y marcar el viaje sin conductores?',
+        confirmLabel: 'Marcar sin conductores',
+      },
+      () =>
+        this.canMarkNoDrivers() &&
+        JSON.stringify(this.buildCancelPayload()) === JSON.stringify(payload),
+      () => this.markNoDrivers.emit(payload),
+    );
   }
+
+  /** Revalidate after the asynchronous dialog: realtime may have changed the trip. */
+  private confirmAction(
+    data: ConfirmationDialogData,
+    isValid: () => boolean,
+    execute: () => void,
+  ): void {
+    if (this.confirmationRef || this.actionLoading()) return;
+    const { id, currentStatus, driverId } = this.trip();
+    const ref = this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(
+      ConfirmationDialog,
+      {
+        data,
+        width: '440px',
+        maxWidth: 'calc(100vw - 32px)',
+        panelClass: 'app-confirmation-dialog',
+        autoFocus: 'first-tabbable',
+      },
+    );
+    this.confirmationRef = ref;
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        this.confirmationRef = null;
+        if (confirmed !== true || this.actionLoading()) return;
+        const trip = this.trip();
+        if (
+          trip.id === id &&
+          trip.currentStatus === currentStatus &&
+          trip.driverId === driverId &&
+          isValid()
+        ) {
+          execute();
+        }
+      });
+  }
+
+  private readonly closeConfirmationOnDestroy = this.destroyRef.onDestroy(() => {
+    this.confirmationRef?.close(false);
+  });
 
   /** Guards against stale UI interactions while a command is in flight. */
   requestRetryMatching(): void {

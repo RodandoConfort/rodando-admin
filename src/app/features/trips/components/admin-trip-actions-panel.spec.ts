@@ -1,4 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { Subject } from 'rxjs';
+import { ConfirmationDialog } from '../../../shared/components/confirmation-dialog/confirmation-dialog';
 import { AdminTripActionsPanel } from './admin-trip-actions-panel';
 import {
   AdminTrip,
@@ -21,9 +24,27 @@ const trip: AdminTrip = {
 describe('AdminTripActionsPanel', () => {
   let fixture: ComponentFixture<AdminTripActionsPanel>;
   let panel: AdminTripActionsPanel;
+  let dialog: jasmine.SpyObj<MatDialog>;
+  let closed: Subject<boolean | undefined>;
+
+  function finishConfirmation(result?: boolean): void {
+    closed.next(result);
+    closed.complete();
+  }
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [AdminTripActionsPanel] });
+    dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    dialog.open.and.callFake(() => {
+      closed = new Subject<boolean | undefined>();
+      return {
+        afterClosed: () => closed.asObservable(),
+        close: () => finishConfirmation(false),
+      } as ReturnType<MatDialog['open']>;
+    });
+    TestBed.configureTestingModule({
+      imports: [AdminTripActionsPanel],
+      providers: [{ provide: MatDialog, useValue: dialog }],
+    });
     fixture = TestBed.createComponent(AdminTripActionsPanel);
     fixture.componentRef.setInput('trip', trip);
     panel = fixture.componentInstance;
@@ -79,15 +100,67 @@ describe('AdminTripActionsPanel', () => {
 
   it('does not emit a cancellation without explicit confirmation', () => {
     const emitted = spyOn(panel.cancelTrip, 'emit');
-    const confirmation = spyOn(window, 'confirm').and.returnValue(false);
     panel.confirmCancel();
+    expect(dialog.open).toHaveBeenCalledWith(
+      ConfirmationDialog,
+      jasmine.objectContaining({
+        data: jasmine.objectContaining({ confirmLabel: 'Cancelar viaje' }),
+      }),
+    );
     expect(emitted).not.toHaveBeenCalled();
-    confirmation.and.returnValue(true);
+    finishConfirmation(false);
+    expect(emitted).not.toHaveBeenCalled();
     panel.confirmCancel();
+    finishConfirmation(); // Escape or backdrop dismissal.
+    expect(emitted).not.toHaveBeenCalled();
+    panel.confirmCancel();
+    finishConfirmation(true);
     expect(emitted).toHaveBeenCalledOnceWith({
       reason: 'Operational incident',
       internalNote: null,
     });
+  });
+
+  it('opens only one dialog and rejects stale realtime state or changed payloads', () => {
+    const emitted = spyOn(panel.cancelTrip, 'emit');
+    panel.confirmCancel();
+    panel.confirmCancel();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    fixture.componentRef.setInput('trip', {
+      ...trip,
+      currentStatus: 'arriving',
+      driverId: 'driver-1',
+    });
+    finishConfirmation(true);
+    expect(emitted).not.toHaveBeenCalled();
+
+    panel.confirmCancel();
+    panel.reason.set('Different reason');
+    finishConfirmation(true);
+    expect(emitted).not.toHaveBeenCalled();
+
+    panel.confirmCancel();
+    fixture.componentRef.setInput('actionLoading', true);
+    finishConfirmation(true);
+    expect(emitted).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch after the component is destroyed', () => {
+    const emitted = spyOn(panel.cancelTrip, 'emit');
+    panel.confirmCancel();
+    fixture.destroy();
+    expect(emitted).not.toHaveBeenCalled();
+  });
+
+  it('renders a non-error acknowledgement with an accessible status role', () => {
+    fixture.componentRef.setInput(
+      'actionSuccess',
+      'Mensaje registrado por el servidor; recepción no confirmada.',
+    );
+    fixture.detectChanges();
+    const status: HTMLElement = fixture.nativeElement.querySelector('[role="status"]');
+    expect(status.textContent).toContain('recepción no confirmada');
+    expect(status.classList.contains('admin-trip-actions__success')).toBeTrue();
   });
 
   it('rejects oversized text and negative optional completion values', () => {
@@ -164,15 +237,15 @@ describe('AdminTripActionsPanel', () => {
     panel.actualDurationMin.set(12);
     panel.fareTotal.set(50);
     const emitted = spyOn(panel.overrideStatus, 'emit');
-    const confirm = spyOn(window, 'confirm').and.returnValue(false);
     panel.confirmOverride();
+    finishConfirmation(false);
     expect(emitted).not.toHaveBeenCalled();
-    confirm.and.returnValue(true);
     fixture.componentRef.setInput('actionLoading', true);
     panel.confirmOverride();
     expect(emitted).not.toHaveBeenCalled();
     fixture.componentRef.setInput('actionLoading', false);
     panel.confirmOverride();
+    finishConfirmation(true);
     expect(emitted).toHaveBeenCalledOnceWith({
       targetStatus: 'completed',
       reason: 'Incident',
@@ -185,6 +258,10 @@ describe('AdminTripActionsPanel', () => {
     const noDrivers = spyOn(panel.markNoDrivers, 'emit');
     const retry = spyOn(panel.retryMatching, 'emit');
     panel.confirmNoDrivers();
+    finishConfirmation(false);
+    expect(noDrivers).not.toHaveBeenCalled();
+    panel.confirmNoDrivers();
+    finishConfirmation(true);
     panel.requestRetryMatching();
     expect(noDrivers).toHaveBeenCalledOnceWith({ reason: 'Incident', internalNote: 'Audit' });
     expect(retry).toHaveBeenCalledOnceWith({ reason: 'Incident' });
