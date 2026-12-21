@@ -8,25 +8,48 @@
 @include mat.core();
 
 html {
-  @include mat.theme((
-    color: (
-      theme-type: light,
-      primary: mat.$red-palette,
-      tertiary: mat.$rose-palette,
-    ),
-    typography: Roboto,
-    density: 0,
-  ));
+  @include mat.theme(
+    (
+      color: (
+        theme-type: light,
+        primary: mat.$red-palette,
+        tertiary: mat.$rose-palette,
+      ),
+      typography: Roboto,
+      density: 0,
+    )
+  );
 }
 
 html[data-theme='dark'] {
-  @include mat.theme((
-    color: (
-      theme-type: dark,
-      primary: mat.$red-palette,
-      tertiary: mat.$rose-palette,
-    ),
-    typography: Roboto,
-    density: 0,
-  ));
+  @include mat.theme(
+    (
+      color: (
+        theme-type: dark,
+        primary: mat.$red-palette,
+        tertiary: mat.$rose-palette,
+      ),
+      typography: Roboto,
+      density: 0,
+    )
+  );
+}
+
+// Scope brand tokens to administrative confirmations without changing other dialogs.
+.app-confirmation-dialog {
+  @include mat.dialog-overrides(
+    (
+      container-color: var(--app-surface),
+      subhead-color: var(--app-text),
+      supporting-text-color: var(--app-text-muted),
+      container-shape: var(--radius-lg),
+    )
+  );
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--app-primary),
+      filled-label-text-color: var(--app-white),
+      text-label-text-color: var(--app-text-muted),
+    )
+  );
 }
