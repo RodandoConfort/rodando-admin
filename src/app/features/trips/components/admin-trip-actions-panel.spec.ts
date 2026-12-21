@@ -30,6 +30,29 @@ describe('AdminTripActionsPanel', () => {
     panel.reason.set('Operational incident');
   });
 
+  it('shows only valid corrections on an arriving trip and explains required cancellation reason', () => {
+    fixture.componentRef.setInput('trip', {
+      ...trip,
+      currentStatus: 'arriving',
+      driverId: 'driver-1',
+    });
+    panel.reason.set('');
+    fixture.detectChanges();
+    expect(panel.targetStatus()).toBeNull();
+    expect(panel.targetStatusField().options?.map((option) => option.value)).toEqual([
+      'in_progress',
+    ]);
+    expect(panel.canCancelState()).toBeTrue();
+    expect(panel.canCancel()).toBeFalse();
+    expect(
+      panel.messageTargetField().options?.find((option) => option.value === 'both')?.disabled,
+    ).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Indica el motivo');
+    expect(fixture.nativeElement.textContent).not.toContain('Tarifa final esperada');
+    panel.reason.set('Incidencia operativa');
+    expect(panel.canCancel()).toBeTrue();
+  });
+
   it('reacts to recipient changes without editing the message again', () => {
     panel.message.set('Please contact support');
     expect(panel.canSendMessage()).toBeTrue();
@@ -113,7 +136,7 @@ describe('AdminTripActionsPanel', () => {
             .withContext(currentStatus + ' -> ' + target + ' / ' + driverId)
             .toBe(expected);
           const option = panel.targetStatusField().options?.find((item) => item.value === target);
-          if (option) expect(option.disabled).toBe(!expected);
+          expect(Boolean(option)).toBe(expected);
         }
         expect(panel.canCancel()).toBe(
           ['pending', 'assigning', 'accepted', 'arriving', 'in_progress'].includes(currentStatus),

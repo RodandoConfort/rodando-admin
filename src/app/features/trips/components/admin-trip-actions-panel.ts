@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -51,121 +59,139 @@ import {
       }
 
       <div class="admin-trip-actions__section">
-        <h4>Corregir estado del viaje</h4>
+        <h4>Intervenir en el viaje</h4>
+        @if (hasLifecycleActions()) {
+          <p class="action-help">Indica el motivo para habilitar las acciones disponibles.</p>
 
-        <app-select-field [field]="targetStatusField()" [control]="targetStatusControl" />
+          <mat-form-field appearance="outline">
+            <mat-label>Motivo de la intervención (obligatorio)</mat-label>
+            <textarea
+              matInput
+              rows="3"
+              maxlength="500"
+              #reasonInput
+              [value]="reason()"
+              (input)="reason.set(reasonInput.value)"
+              placeholder="Describe la incidencia (mínimo 3 caracteres)."
+            ></textarea>
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>Motivo</mat-label>
-          <textarea
-            matInput
-            rows="3"
-            maxlength="500"
-            #reasonInput
-            [value]="reason()"
-            (input)="reason.set(reasonInput.value)"
-            placeholder="Ej. El driver reportó que el viaje terminó pero la app no lo cerró."
-          ></textarea>
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Nota interna</mat-label>
+            <textarea
+              matInput
+              rows="2"
+              maxlength="1000"
+              #noteInput
+              [value]="internalNote()"
+              (input)="internalNote.set(noteInput.value)"
+              placeholder="Opcional, visible solo para auditoría interna."
+            ></textarea>
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>Nota interna</mat-label>
-          <textarea
-            matInput
-            rows="2"
-            maxlength="1000"
-            #noteInput
-            [value]="internalNote()"
-            (input)="internalNote.set(noteInput.value)"
-            placeholder="Opcional, visible solo para auditoría interna."
-          ></textarea>
-        </mat-form-field>
+          @if (canCancelState()) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="admin-trip-actions__danger"
+              [disabled]="!canCancel() || actionLoading()"
+              (click)="confirmCancel()"
+            >
+              <mat-icon>cancel</mat-icon> Cancelar viaje
+            </button>
+          }
+          @if (canRetryState() || canMarkNoDriversState()) {
+            <h4>Búsqueda de conductor</h4>
+            @if (canRetryState()) {
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="!canRetryMatching() || actionLoading()"
+                (click)="requestRetryMatching()"
+              >
+                Reintentar búsqueda
+              </button>
+            }
+            @if (canMarkNoDriversState()) {
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="!canMarkNoDrivers() || actionLoading()"
+                (click)="confirmNoDrivers()"
+              >
+                Marcar sin conductores
+              </button>
+            }
+          }
+          @if (targetStatusField().options?.length) {
+            <h4>Corregir estado excepcionalmente</h4>
+            <app-select-field [field]="targetStatusField()" [control]="targetStatusControl" />
+            @if (targetStatus() === 'completed' && isCompletionAllowed()) {
+              <div class="admin-trip-actions__completion-grid">
+                <mat-form-field appearance="outline">
+                  <mat-label>Distancia real km</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="0"
+                    #distanceInput
+                    [value]="actualDistanceKm() ?? ''"
+                    (input)="actualDistanceKm.set(toOptionalNumber(distanceInput.value))"
+                  />
+                </mat-form-field>
 
-        @if (targetStatus() === 'completed') {
-          <div class="admin-trip-actions__completion-grid">
-            <mat-form-field appearance="outline">
-              <mat-label>Distancia real km</mat-label>
-              <input
-                matInput
-                type="number"
-                min="0"
-                #distanceInput
-                [value]="actualDistanceKm() ?? ''"
-                (input)="actualDistanceKm.set(toOptionalNumber(distanceInput.value))"
-              />
-            </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Duración real min</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="0"
+                    #durationInput
+                    [value]="actualDurationMin() ?? ''"
+                    (input)="actualDurationMin.set(toOptionalNumber(durationInput.value))"
+                  />
+                </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Duración real min</mat-label>
-              <input
-                matInput
-                type="number"
-                min="0"
-                #durationInput
-                [value]="actualDurationMin() ?? ''"
-                (input)="actualDurationMin.set(toOptionalNumber(durationInput.value))"
-              />
-            </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Tarifa final esperada (opcional)</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="0"
+                    #fareInput
+                    [value]="fareTotal() ?? ''"
+                    (input)="fareTotal.set(toOptionalNumber(fareInput.value))"
+                  />
+                </mat-form-field>
+              </div>
+            }
 
-            <mat-form-field appearance="outline">
-              <mat-label>Tarifa final esperada (opcional)</mat-label>
-              <input
-                matInput
-                type="number"
-                min="0"
-                #fareInput
-                [value]="fareTotal() ?? ''"
-                (input)="fareTotal.set(toOptionalNumber(fareInput.value))"
-              />
-            </mat-form-field>
-          </div>
+            <div class="admin-trip-actions__buttons">
+              <button
+                mat-flat-button
+                type="button"
+                [disabled]="!canOverrideStatus() || actionLoading()"
+                (click)="confirmOverride()"
+              >
+                <mat-icon>published_with_changes</mat-icon>
+                Aplicar corrección
+              </button>
+            </div>
+          }
+        } @else {
+          <p class="action-help">No hay cambios de estado disponibles para este viaje.</p>
         }
-
-        <div class="admin-trip-actions__buttons">
-          <button
-            mat-flat-button
-            type="button"
-            [disabled]="!canOverrideStatus() || actionLoading()"
-            (click)="confirmOverride()"
-          >
-            <mat-icon>published_with_changes</mat-icon>
-            Aplicar corrección
-          </button>
-
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="!canRetryMatching() || actionLoading()"
-            (click)="requestRetryMatching()"
-          >
-            Reintentar búsqueda
-          </button>
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="!canMarkNoDrivers() || actionLoading()"
-            (click)="confirmNoDrivers()"
-          >
-            Marcar sin conductores
-          </button>
-          <button
-            mat-stroked-button
-            type="button"
-            class="admin-trip-actions__danger"
-            [disabled]="!canCancel() || actionLoading()"
-            (click)="confirmCancel()"
-          >
-            <mat-icon>cancel</mat-icon>
-            Cancelar viaje
-          </button>
-        </div>
       </div>
 
       <div class="admin-trip-actions__section">
         <h4>Mensaje operacional</h4>
+        <p class="action-help">
+          Se registrará una notificación para cada destinatario seleccionado. La recepción depende
+          de su dispositivo.
+        </p>
 
         <mat-form-field appearance="outline">
-          <mat-label>Mensaje para pasajero/driver</mat-label>
+          <mat-label>Mensaje para los participantes</mat-label>
           <textarea
             matInput
             rows="3"
@@ -177,7 +203,7 @@ import {
           ></textarea>
         </mat-form-field>
 
-        <app-select-field [field]="messageTargetField" [control]="messageTargetControl" />
+        <app-select-field [field]="messageTargetField()" [control]="messageTargetControl" />
 
         <button
           mat-flat-button
@@ -186,7 +212,7 @@ import {
           (click)="requestMessage()"
         >
           <mat-icon>send</mat-icon>
-          Enviar mensaje
+          Enviar notificación push
         </button>
       </div>
     </section>
@@ -224,6 +250,12 @@ import {
       line-height: 1.5;
     }
 
+    .action-help {
+      margin: 0;
+      color: var(--app-muted);
+      font-size: 0.875rem;
+    }
+
     .admin-trip-actions mat-form-field,
     .admin-trip-actions app-select-field {
       width: 100%;
@@ -236,7 +268,7 @@ import {
 
     .admin-trip-actions__completion-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: 1fr;
       gap: 0.75rem;
     }
 
@@ -326,9 +358,7 @@ export class AdminTripActionsPanel {
   readonly actualDurationMin = signal<number | null>(null);
   readonly fareTotal = signal<number | null>(null);
 
-  readonly targetStatusControl = new FormControl<AdminTripStatus>('completed', {
-    nonNullable: true,
-  });
+  readonly targetStatusControl = new FormControl<AdminTripStatus | null>(null);
 
   readonly messageTargetControl = new FormControl<AdminTripMessageTarget>('passenger', {
     nonNullable: true,
@@ -347,17 +377,34 @@ export class AdminTripActionsPanel {
       this.reason().trim().length <= 500 &&
       this.internalNote().trim().length <= 1000,
   );
-  readonly canRetryMatching = computed(
-    () =>
-      this.validReason() &&
-      ['pending', 'assigning', 'no_drivers_found'].includes(this.trip().currentStatus),
+  readonly canRetryState = computed(() =>
+    ['pending', 'assigning', 'no_drivers_found'].includes(this.trip().currentStatus),
   );
-  readonly canMarkNoDrivers = computed(
-    () =>
-      this.validReason() &&
-      !this.trip().driverId &&
-      ['pending', 'assigning'].includes(this.trip().currentStatus),
+  readonly canMarkNoDriversState = computed(
+    () => !this.trip().driverId && ['pending', 'assigning'].includes(this.trip().currentStatus),
   );
+  readonly canCancelState = computed(() =>
+    ['pending', 'assigning', 'accepted', 'arriving', 'in_progress'].includes(
+      this.trip().currentStatus,
+    ),
+  );
+  readonly canRetryMatching = computed(() => this.validReason() && this.canRetryState());
+  readonly canMarkNoDrivers = computed(() => this.validReason() && this.canMarkNoDriversState());
+  readonly isCompletionAllowed = computed(() => this.isAllowedOverride(this.trip(), 'completed'));
+  readonly hasLifecycleActions = computed(
+    () =>
+      this.canCancelState() ||
+      this.canRetryState() ||
+      this.canMarkNoDriversState() ||
+      Boolean(this.targetStatusField().options?.length),
+  );
+
+  // Clear a stale selection when realtime advances the trip.
+  private readonly resetInvalidTarget = effect(() => {
+    const target = this.targetStatus();
+    if (target && !this.isAllowedOverride(this.trip(), target))
+      this.targetStatusControl.setValue(null);
+  });
 
   readonly targetStatusField = computed<DynamicFieldConfig<AdminTripStatus>>(() => ({
     key: 'targetStatus',
@@ -367,17 +414,21 @@ export class AdminTripActionsPanel {
     options: this.buildTargetStatusOptions(),
   }));
 
-  readonly messageTargetField: DynamicFieldConfig<AdminTripMessageTarget> = {
+  readonly messageTargetField = computed<DynamicFieldConfig<AdminTripMessageTarget>>(() => ({
     key: 'target',
-    label: 'Destino',
+    label: 'Destinatarios',
     type: 'select',
     placeholder: 'Selecciona el destino',
     options: [
-      { label: 'Pasajero', value: 'passenger' },
-      { label: 'Driver', value: 'driver' },
-      { label: 'Ambos', value: 'both' },
+      { label: 'Pasajero', value: 'passenger', disabled: !this.trip().passengerId },
+      { label: 'Conductor', value: 'driver', disabled: !this.trip().driverId },
+      {
+        label: 'Ambos (pasajero y conductor)',
+        value: 'both',
+        disabled: !this.trip().passengerId || !this.trip().driverId,
+      },
     ],
-  };
+  }));
 
   readonly canOverrideStatus = computed(() => {
     const targetStatus = this.targetStatus();
@@ -387,7 +438,7 @@ export class AdminTripActionsPanel {
       return false;
     }
 
-    if (!this.isAllowedOverride(trip, targetStatus)) return false;
+    if (!targetStatus || !this.isAllowedOverride(trip, targetStatus)) return false;
     if (targetStatus === 'completed') {
       const values = [this.actualDistanceKm(), this.actualDurationMin(), this.fareTotal()];
       if (values.some((value) => value !== null && (!Number.isFinite(value) || value < 0)))
@@ -396,12 +447,7 @@ export class AdminTripActionsPanel {
     return true;
   });
 
-  readonly canCancel = computed(
-    () =>
-      ['pending', 'assigning', 'accepted', 'arriving', 'in_progress'].includes(
-        this.trip().currentStatus,
-      ) && this.validReason(),
-  );
+  readonly canCancel = computed(() => this.canCancelState() && this.validReason());
 
   readonly canSendMessage = computed(() => {
     const target = this.messageTarget();
@@ -429,7 +475,8 @@ export class AdminTripActionsPanel {
       !this.actionLoading() &&
       window.confirm('¿Confirmas la corrección excepcional del estado del viaje?')
     ) {
-      this.overrideStatus.emit(this.buildOverridePayload());
+      const payload = this.buildOverridePayload();
+      if (payload) this.overrideStatus.emit(payload);
     }
   }
 
@@ -468,8 +515,9 @@ export class AdminTripActionsPanel {
     }
   }
 
-  buildOverridePayload(): AdminOverrideTripStatusPayload {
+  buildOverridePayload(): AdminOverrideTripStatusPayload | null {
     const targetStatus = this.targetStatus();
+    if (!targetStatus || !this.isAllowedOverride(this.trip(), targetStatus)) return null;
 
     return {
       targetStatus,
@@ -504,7 +552,7 @@ export class AdminTripActionsPanel {
   private buildTargetStatusOptions(): DynamicFieldConfig<AdminTripStatus>['options'] {
     const trip = this.trip();
 
-    return [
+    const options: NonNullable<DynamicFieldConfig<AdminTripStatus>['options']> = [
       {
         label: 'Buscando conductor',
         value: 'assigning',
@@ -526,6 +574,7 @@ export class AdminTripActionsPanel {
         disabled: !this.isAllowedOverride(trip, 'completed'),
       },
     ];
+    return options.filter((option) => !option.disabled);
   }
 
   /** Mirrors A04 lifecycle rules; the backend still validates every transition atomically. */

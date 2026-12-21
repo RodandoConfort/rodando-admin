@@ -118,3 +118,22 @@ bindings and HTTP responses with deterministic doubles; real cross-client
 trip lifecycle and DEV acceptance remain separate verification. Keep #14 open
 for broader regression gaps. No production integration is authorized by this
 evidence alone.
+
+## A06 — DEV administrative actions recovery
+
+- Root cause verified in Neon: administrative audit labels missing in PostgreSQL;
+  backend migration must be applied before cloud acceptance.
+- UI shows only permitted correction targets, with no preselected target;
+  cancellation and driver search have separate controls and an explicit required
+  reason. Completion measurements are shown only for a valid completion target.
+- Message recipients reflect actual participants; both is enabled only when
+  both exist. The HTTP acknowledgement is not proof of device receipt.
+- Structured browser console traces: `[admin-trip]` action, trip ID, outcome
+  and HTTP status only; message text, notes and authentication data excluded.
+- Regression: existing transition/recipient matrix plus arriving-state component
+  rendering, cancellation reason and hidden completion metrics.
+- DEV acceptance after backend migration: request/accept a test trip; inspect
+  correct state, cancel with reason, perform valid exceptional progression,
+  and send to passenger, conductor and both; inspect device push and notification
+  history, admin timeline and diagnostic logs. Do not retry a failed mutation
+  automatically. No mobile, CI or dependency change.
